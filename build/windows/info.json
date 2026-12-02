@@ -1,15 +1,15 @@
 {
 	"fixed": {
-		"file_version": "1.4.1"
+		"file_version": "1.5.0"
 	},
 	"info": {
 		"0000": {
-			"ProductVersion": "1.4.1",
+			"ProductVersion": "1.5.0",
 			"CompanyName": "Komporkode",
 			"FileDescription": "Dengerin Desktop",
 			"LegalCopyright": "Copyright © 2026 Komporkode",
 			"ProductName": "Dengerin",
-			"Comments": "Dengerin Desktop - Hi-Fi YouTube Music Streaming"
+			"Comments": "Dengerin Desktop - YouTube Music Streaming"
 		}
 	}
 }

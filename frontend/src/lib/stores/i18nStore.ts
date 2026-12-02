@@ -162,7 +162,7 @@ const translations: Record<Locale, Record<string, string>> = {
     quality_setting: 'Preferensi Kualitas Audio',
     quality_desc: 'Pilih resolusi format kompresi audio yang diambil dari server YouTube.',
     quality_high: 'Kualitas Tertinggi (Opus 160kbps / AAC)',
-    quality_high_sub: 'Opus 160kbps / AAC • Resolusi Master Hi-Fi',
+    quality_high_sub: 'Opus 160kbps / AAC • Kualitas Tertinggi',
     quality_saver: 'Hemat Kuota / Cepat (~70-128kbps)',
     quality_saver_sub: 'Hemat Kuota & Buffer Cepat (~70-128kbps)',
     quality_notice: 'Catatan Kualitas: Audio bersumber dari YouTube Music dengan resolusi terbaik hingga 160kbps Opus / 256kbps AAC.',
@@ -329,7 +329,7 @@ const translations: Record<Locale, Record<string, string>> = {
     window_minimize: 'Minimize',
     window_maximize: 'Maximize',
     window_close: 'Close',
-    master_audio_engine: 'Hi-Fi Audio Player',
+    master_audio_engine: 'Dengerin Desktop',
 
     // Search
     search_placeholder: 'Search songs, artists, albums, or lyrics...',
@@ -459,7 +459,7 @@ const translations: Record<Locale, Record<string, string>> = {
     quality_setting: 'Audio Stream Quality',
     quality_desc: 'Select the audio compression format streamed from YouTube servers.',
     quality_high: 'Highest Quality (Opus 160kbps / AAC)',
-    quality_high_sub: 'Opus 160kbps / AAC • Master Hi-Fi Resolution',
+    quality_high_sub: 'Opus 160kbps / AAC • Highest Quality',
     quality_saver: 'Data Saver / Fast (~70-128kbps)',
     quality_saver_sub: 'Data Saver & Fast Buffer (~70-128kbps)',
     quality_notice: 'Quality Notice: Audio is streamed directly from YouTube Music at up to 160kbps Opus / 256kbps AAC.',
@@ -483,7 +483,7 @@ const translations: Record<Locale, Record<string, string>> = {
     toast_cache_dir_failed: 'Failed to change cache location',
 
     // About & Updates
-    about_desc: 'Dengerin is an open-source, modern, lightweight desktop music player with zero ads and completely free forever. Delivering high-fidelity YouTube audio streaming with minimal RAM footprint and clean aesthetics.',
+    about_desc: 'Dengerin is an open-source, modern, lightweight desktop music player with zero ads and completely free forever. Delivering crisp YouTube audio streaming with minimal RAM footprint and clean aesthetics.',
     built_with: 'Built with Go, Svelte, Tailwind CSS, and Wails.',
     credits_title: 'Credits & Contributors',
     creator: 'Developer',

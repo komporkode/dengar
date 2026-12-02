@@ -380,3 +380,104 @@ func TestSmartServerSuccessReset(t *testing.T) {
 		t.Errorf("Expected primary provider to still be 'invidious', got '%s'", resolver.GetPrimaryProvider())
 	}
 }
+
+func TestStreamCacheUpdateDoesNotDuplicateOrderOrEvictFreshKey(t *testing.T) {
+	cache := NewStreamCache(5 * time.Minute)
+	cache.maxEntries = 3
+
+	cache.Set("a", &StreamResult{VideoID: "a", AudioURL: "https://stream.example/a1"})
+	cache.Set("b", &StreamResult{VideoID: "b", AudioURL: "https://stream.example/b1"})
+	cache.Set("c", &StreamResult{VideoID: "c", AudioURL: "https://stream.example/c1"})
+	// Refresh "a" so "a" is now the MOST recently updated, and "b" is the oldest
+	cache.Set("a", &StreamResult{VideoID: "a", AudioURL: "https://stream.example/a2"})
+	// Adding "d" must evict "b", NOT "a"
+	cache.Set("d", &StreamResult{VideoID: "d", AudioURL: "https://stream.example/d1"})
+
+	if _, ok := cache.Get("a"); !ok {
+		t.Errorf("Expected recently refreshed key 'a' to remain in cache")
+	}
+	if _, ok := cache.Get("b"); ok {
+		t.Errorf("Expected oldest untouched key 'b' to be evicted")
+	}
+	if len(cache.order) > cache.maxEntries {
+		t.Errorf("Expected order slice length <= %d, got %d", cache.maxEntries, len(cache.order))
+	}
+}
+
+func TestStreamResolverFallsBackToMuxedVideoWhenAudioStreamsEmpty(t *testing.T) {
+	mockPipedMuxedOnly := `{
+		"title": "Muxed Only Track",
+		"uploader": "Artist",
+		"duration": 210,
+		"audioStreams": [],
+		"videoStreams": [
+			{
+				"url": "https://stream.example/muxed-360p.mp4",
+				"quality": "360p",
+				"mimeType": "video/mp4",
+				"videoOnly": false
+			}
+		]
+	}`
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(mockPipedMuxedOnly))
+	}))
+	defer server.Close()
+
+	pool := NewInstancePool([]string{server.URL}, []string{})
+	resolver := NewStreamResolver(pool, 5*time.Minute)
+
+	res, err := resolver.Resolve("muxed123", false)
+	if err != nil {
+		t.Fatalf("Expected Resolve to fall back to muxed video stream when audioStreams is empty, got error: %v", err)
+	}
+	if res.AudioURL != "https://stream.example/muxed-360p.mp4" {
+		t.Errorf("Expected AudioURL to use muxed fallback 'https://stream.example/muxed-360p.mp4', got '%s'", res.AudioURL)
+	}
+}
+
+func TestStreamResolverInnertubeDirectFallback(t *testing.T) {
+	failingServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "upstream down", http.StatusBadGateway)
+	}))
+	defer failingServer.Close()
+
+	innertubeServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"playabilityStatus": {"status": "OK"},
+			"videoDetails": {
+				"videoId": "direct123",
+				"title": "Direct Innertube Song",
+				"author": "Studio Artist",
+				"lengthSeconds": "245",
+				"thumbnail": {"thumbnails": [{"url": "https://i.ytimg.com/vi/direct123/hqdefault.jpg"}]}
+			},
+			"streamingData": {
+				"adaptiveFormats": [
+					{"url": "https://stream.example/it-low.webm", "mimeType": "audio/webm; codecs=\"opus\"", "bitrate": 72000},
+					{"url": "https://stream.example/it-high.webm", "mimeType": "audio/webm; codecs=\"opus\"", "bitrate": 160000}
+				]
+			}
+		}`))
+	}))
+	defer innertubeServer.Close()
+
+	pool := NewInstancePool([]string{failingServer.URL}, []string{failingServer.URL})
+	resolver := NewStreamResolver(pool, 5*time.Minute)
+	resolver.SetInnertubePlayerURL(innertubeServer.URL)
+
+	res, err := resolver.Resolve("direct123", true, "high")
+	if err != nil {
+		t.Fatalf("Expected Innertube direct fallback to succeed when Piped & Invidious fail, got error: %v", err)
+	}
+	if res.AudioURL != "https://stream.example/it-high.webm" {
+		t.Errorf("Expected high bitrate Innertube stream, got '%s'", res.AudioURL)
+	}
+	if res.Title != "Direct Innertube Song" || res.Duration != 245 || res.Bitrate != 160000 {
+		t.Errorf("Unexpected Innertube metadata: %+v", res)
+	}
+}

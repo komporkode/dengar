@@ -50,14 +50,14 @@
 
 {#if $isSleepTimerModalOpen}
   <div
-    class="fixed inset-0 bg-black/60 backdrop-blur-md z-50 flex items-center justify-center p-4 select-none"
+    class="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-4 select-none"
     transition:fade={{ duration: 150 }}
     on:click={closeSleepTimerModal}
     role="presentation"
   >
     <!-- svelte-ignore a11y-click-events-have-key-events -->
     <div
-      class="w-full max-w-sm bg-[#11131E] border border-white/[0.12] rounded-3xl shadow-2xl p-6 flex flex-col gap-5 overflow-hidden"
+      class="w-full max-w-sm bg-surface border border-white/[0.1] rounded-xl shadow-2xl p-6 flex flex-col gap-5 overflow-hidden"
       transition:scale={{ start: 0.95, duration: 180, easing: cubicOut }}
       on:click|stopPropagation
       role="dialog"
@@ -67,7 +67,7 @@
       <!-- Header -->
       <div class="flex items-center justify-between border-b border-white/[0.08] pb-3.5">
         <div class="flex items-center gap-2.5">
-          <div class="w-8 h-8 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center">
+          <div class="w-8 h-8 rounded-lg bg-crimson-500/15 text-crimson-400 flex items-center justify-center">
             <svg class="w-4 h-4 fill-none stroke-current stroke-2" viewBox="0 0 24 24">
               <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
             </svg>
@@ -75,7 +75,8 @@
           <h3 class="text-base font-bold text-white">{$t('sleep_timer_title')}</h3>
         </div>
         <button
-          class="text-zinc-400 hover:text-white p-1 rounded-lg hover:bg-white/[0.06] transition cursor-pointer"
+          type="button"
+          class="text-zinc-400 hover:text-white p-1 rounded-md hover:bg-surface-elevated transition cursor-pointer"
           on:click={closeSleepTimerModal}
           aria-label={$t('close')}
         >
@@ -88,15 +89,16 @@
 
       <!-- Active Timer Status Banner -->
       {#if $sleepTimerRemaining !== null}
-        <div class="p-4 rounded-2xl bg-purple-500/10 border border-purple-500/20 flex flex-col items-center gap-2">
-          <span class="text-[10px] uppercase font-bold tracking-wider text-purple-400">
+        <div class="p-4 rounded-lg bg-surface-elevated border border-crimson-500/30 flex flex-col items-center gap-2">
+          <span class="text-xs font-medium text-crimson-400">
             {$sleepTimerMode === 'end_of_track' ? $t('sleep_timer_end_of_track') : $t('sleep_timer_time_left')}
           </span>
-          <div class="text-3xl font-mono font-extrabold text-white tracking-wider">
+          <div class="text-3xl tabular-nums font-bold text-white">
             {formatCountdown($sleepTimerRemaining)}
           </div>
           <button
-            class="mt-1 px-4 py-1.5 rounded-xl bg-crimson-500/20 hover:bg-crimson-500/30 text-crimson-400 text-xs font-semibold transition cursor-pointer"
+            type="button"
+            class="mt-1 px-4 py-1.5 rounded-lg bg-crimson-500/20 hover:bg-crimson-500/30 text-crimson-300 text-xs font-semibold transition cursor-pointer"
             on:click={handleCancelTimer}
           >
             {$t('sleep_timer_turn_off')}
@@ -106,28 +108,32 @@
 
       <!-- Presets Grid -->
       <div class="space-y-2">
-        <span class="text-xs font-semibold text-zinc-400">{$t('sleep_timer_quick_duration')}</span>
+        <span class="text-xs font-medium text-zinc-400">{$t('sleep_timer_quick_duration')}</span>
         <div class="grid grid-cols-2 gap-2">
           <button
-            class="p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-xs font-semibold text-zinc-200 transition cursor-pointer border border-white/[0.06] text-center"
+            type="button"
+            class="p-2.5 rounded-lg bg-surface-elevated hover:bg-surface-highlight text-xs font-semibold text-zinc-200 transition cursor-pointer text-center"
             on:click={() => handleSelectPreset(15)}
           >
             15 {$t('sleep_timer_minutes')}
           </button>
           <button
-            class="p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-xs font-semibold text-zinc-200 transition cursor-pointer border border-white/[0.06] text-center"
+            type="button"
+            class="p-2.5 rounded-lg bg-surface-elevated hover:bg-surface-highlight text-xs font-semibold text-zinc-200 transition cursor-pointer text-center"
             on:click={() => handleSelectPreset(30)}
           >
             30 {$t('sleep_timer_minutes')}
           </button>
           <button
-            class="p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-xs font-semibold text-zinc-200 transition cursor-pointer border border-white/[0.06] text-center"
+            type="button"
+            class="p-2.5 rounded-lg bg-surface-elevated hover:bg-surface-highlight text-xs font-semibold text-zinc-200 transition cursor-pointer text-center"
             on:click={() => handleSelectPreset(45)}
           >
             45 {$t('sleep_timer_minutes')}
           </button>
           <button
-            class="p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-xs font-semibold text-zinc-200 transition cursor-pointer border border-white/[0.06] text-center"
+            type="button"
+            class="p-2.5 rounded-lg bg-surface-elevated hover:bg-surface-highlight text-xs font-semibold text-zinc-200 transition cursor-pointer text-center"
             on:click={() => handleSelectPreset(60)}
           >
             60 {$t('sleep_timer_minutes')}
@@ -135,10 +141,11 @@
         </div>
 
         <button
-          class="w-full p-2.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 text-xs font-semibold transition cursor-pointer border border-purple-500/30 flex items-center justify-center gap-2"
+          type="button"
+          class="w-full p-2.5 rounded-lg bg-surface-elevated hover:bg-surface-highlight text-zinc-100 text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-2"
           on:click={handleSelectEndOfTrack}
         >
-          <svg class="w-3.5 h-3.5 fill-none stroke-current stroke-2" viewBox="0 0 24 24">
+          <svg class="w-3.5 h-3.5 fill-none stroke-current stroke-2 text-crimson-400" viewBox="0 0 24 24">
             <polygon points="5 4 15 12 5 20 5 4"></polygon>
             <line x1="19" y1="5" x2="19" y2="19"></line>
           </svg>
@@ -148,7 +155,7 @@
 
       <!-- Custom Minutes Input -->
       <div class="space-y-1.5 border-t border-white/[0.08] pt-3">
-        <label for="custom-sleep-timer" class="text-xs font-semibold text-zinc-400">{$t('sleep_timer_custom_label')}</label>
+        <label for="custom-sleep-timer" class="text-xs font-medium text-zinc-400">{$t('sleep_timer_custom_label')}</label>
         <div class="flex items-center gap-2">
           <input
             id="custom-sleep-timer"
@@ -156,10 +163,11 @@
             min="1"
             max="300"
             bind:value={customMinutes}
-            class="w-24 bg-[#181A24] border border-white/[0.1] rounded-xl px-3 py-2 text-xs font-mono text-white text-center focus:outline-none focus:border-purple-500/60"
+            class="w-24 bg-obsidian border border-white/[0.1] rounded-lg px-3 py-2 text-xs tabular-nums text-white text-center focus:outline-none focus:border-zinc-400"
           />
           <button
-            class="flex-1 py-2 px-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.12] text-xs font-semibold text-white transition cursor-pointer"
+            type="button"
+            class="flex-1 py-2 px-3 rounded-lg bg-surface-elevated hover:bg-surface-highlight text-xs font-semibold text-white transition cursor-pointer"
             on:click={handleCustomStart}
           >
             {$t('sleep_timer_start_btn')}
@@ -167,7 +175,7 @@
         </div>
       </div>
 
-      <p class="text-[11px] text-zinc-400 text-center leading-relaxed">
+      <p class="text-xs text-muted text-center leading-relaxed">
         {$t('sleep_timer_fade_note')}
       </p>
     </div>

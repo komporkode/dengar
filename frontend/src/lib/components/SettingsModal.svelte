@@ -184,15 +184,15 @@
 {#if $isSettingsOpen}
   <!-- Backdrop with fade transition -->
   <div
-    class="fixed inset-0 bg-black/65 backdrop-blur-md z-50 flex items-center justify-center p-4 select-none"
+    class="fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4 select-none"
     transition:fade={{ duration: 180 }}
     on:click={() => isSettingsOpen.set(false)}
     role="presentation"
   >
-    <!-- Modal Card (Optimized 700px width, 490px height, spacious & zero scroll) -->
+    <!-- Modal Card -->
     <!-- svelte-ignore a11y-click-events-have-key-events -->
     <div
-      class="w-full max-w-2xl md:max-w-[700px] h-[490px] bg-[#11131E]/95 border border-white/[0.12] rounded-3xl shadow-2xl flex flex-col md:flex-row overflow-hidden relative"
+      class="w-full max-w-2xl md:max-w-[700px] h-[490px] bg-surface border border-white/[0.1] rounded-xl shadow-2xl flex flex-col md:flex-row overflow-hidden relative"
       transition:scale={{ start: 0.96, duration: 180, easing: cubicOut }}
       on:click|stopPropagation
       role="dialog"
@@ -201,7 +201,7 @@
     >
       <!-- Left Tab Rail -->
       <div
-        class="w-full md:w-52 bg-[#0A0C14]/90 border-b md:border-b-0 md:border-r border-white/[0.08] p-4 flex flex-col justify-between shrink-0 h-auto md:h-full"
+        class="w-full md:w-52 bg-obsidian border-b md:border-b-0 md:border-r border-white/[0.08] p-4 flex flex-col justify-between shrink-0 h-auto md:h-full"
       >
         <div>
           <!-- Logo & Brand Header in Settings -->
@@ -209,7 +209,7 @@
             class="flex items-center gap-2.5 px-2 py-2 mb-4 border-b border-white/[0.06]"
           >
             <div
-              class="w-7 h-7 rounded-lg bg-gradient-to-tr from-crimson-600 to-rose-500 flex items-center justify-center shadow-xs shrink-0"
+              class="w-7 h-7 rounded-md bg-crimson-500 flex items-center justify-center shrink-0"
             >
               <svg
                 class="w-3.5 h-3.5 text-white"
@@ -223,20 +223,21 @@
               </svg>
             </div>
             <div>
-              <h2 class="text-xs font-bold text-white tracking-wide">
+              <h2 class="text-xs font-bold text-white">
                 {$t("settings_title")}
               </h2>
-              <p class="text-[10px] text-zinc-500 font-mono">Dengerin Desktop</p>
+              <p class="text-[11px] text-muted">Dengerin Desktop</p>
             </div>
           </div>
 
           <!-- Tab Selection Navigation -->
           <nav class="space-y-1">
             <button
-              class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left {activeTab ===
+              type="button"
+              class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer text-left {activeTab ===
               'general'
-                ? 'bg-crimson-500 text-white shadow-md shadow-crimson-500/25'
-                : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'}"
+                ? 'bg-crimson-600 text-white'
+                : 'text-zinc-400 hover:text-white hover:bg-surface-elevated'}"
               on:click={() => (activeTab = "general")}
             >
               <svg
@@ -256,10 +257,11 @@
             </button>
 
             <button
-              class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left {activeTab ===
+              type="button"
+              class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer text-left {activeTab ===
               'audio'
-                ? 'bg-crimson-500 text-white shadow-md shadow-crimson-500/25'
-                : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'}"
+                ? 'bg-crimson-600 text-white'
+                : 'text-zinc-400 hover:text-white hover:bg-surface-elevated'}"
               on:click={() => (activeTab = "audio")}
             >
               <svg
@@ -278,10 +280,11 @@
             </button>
 
             <button
-              class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left {activeTab ===
+              type="button"
+              class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer text-left {activeTab ===
               'about'
-                ? 'bg-crimson-500 text-white shadow-md shadow-crimson-500/25'
-                : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'}"
+                ? 'bg-crimson-600 text-white'
+                : 'text-zinc-400 hover:text-white hover:bg-surface-elevated'}"
               on:click={() => (activeTab = "about")}
             >
               <svg
@@ -301,18 +304,17 @@
         </div>
 
         <div class="pt-3 border-t border-white/[0.06] hidden md:block">
-          <p class="text-[10px] text-zinc-400 font-medium">Dengerin Desktop</p>
-          <p class="text-[10px] text-zinc-500 font-mono">
+          <p class="text-xs text-zinc-300 font-medium">Dengerin Desktop</p>
+          <p class="text-[11px] text-muted tabular-nums">
             {CURRENT_APP_VERSION} • Open Source
           </p>
         </div>
       </div>
 
-      <!-- Right Content Area (Clean, Airy & Zero-Scroll Layout) -->
+      <!-- Right Content Area -->
       <div
         class="flex-1 flex flex-col justify-between p-5 md:p-6 overflow-hidden h-full"
       >
-        <!-- Top Section Header with Clean Close 'X' Button -->
         <div
           class="flex items-start justify-between pb-3 border-b border-white/[0.06] shrink-0"
         >
@@ -324,7 +326,7 @@
                   ? $t("tab_audio")
                   : $t("tab_about")}
             </h3>
-            <p class="text-[11px] text-zinc-400 mt-0.5">
+            <p class="text-xs text-zinc-400 mt-0.5">
               {activeTab === "general"
                 ? "Atur preferensi bahasa antarmuka dan kendali aplikasi."
                 : activeTab === "audio"
@@ -333,9 +335,11 @@
             </p>
           </div>
           <button
-            class="w-7 h-7 rounded-lg bg-white/[0.05] hover:bg-white/[0.12] text-zinc-400 hover:text-white transition flex items-center justify-center cursor-pointer shrink-0 -mt-1 -mr-1"
+            type="button"
+            class="w-7 h-7 rounded-md bg-surface-elevated hover:bg-surface-highlight text-zinc-400 hover:text-white transition-colors flex items-center justify-center cursor-pointer shrink-0 -mt-1 -mr-1"
             on:click={() => isSettingsOpen.set(false)}
             title={$t("close") + " (Esc)"}
+            aria-label={$t("close")}
           >
             <svg
               class="w-3.5 h-3.5"
@@ -350,35 +354,33 @@
           </button>
         </div>
 
-        <!-- Middle Content Area (No scrollbars, perfectly sized) -->
         <div class="flex-1 py-3 flex flex-col justify-center">
           {#if activeTab === "general"}
             <!-- TAB 1: General & Language -->
             <div class="space-y-3.5">
               <div>
-                <span
-                  class="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider"
-                >
+                <span class="text-xs font-medium text-zinc-400">
                   {$t("lang_select")}
                 </span>
                 <div class="grid grid-cols-2 gap-3 mt-1.5">
                   <button
-                    class="flex items-center justify-between p-3 rounded-2xl border transition-all cursor-pointer {$currentLocale ===
+                    type="button"
+                    class="flex items-center justify-between p-3 rounded-lg border transition-colors cursor-pointer {$currentLocale ===
                     'id'
-                      ? 'bg-crimson-500/15 border-crimson-500 shadow-sm shadow-crimson-500/15 text-white'
-                      : 'bg-white/[0.03] border-white/10 text-zinc-300 hover:bg-white/[0.06]'}"
+                      ? 'bg-crimson-500/15 border-crimson-500 text-white'
+                      : 'bg-surface-elevated border-transparent text-zinc-300 hover:bg-surface-highlight'}"
                     on:click={() => currentLocale.set("id")}
                   >
                     <div class="flex items-center gap-2.5">
                       <span
-                        class="w-7 h-7 rounded-xl bg-white/[0.08] flex items-center justify-center font-bold text-[11px] font-mono"
+                        class="w-7 h-7 rounded-md bg-surface-highlight flex items-center justify-center font-bold text-xs"
                         >ID</span
                       >
                       <div class="text-left">
                         <p class="text-xs font-bold leading-tight">
                           {$t("lang_id")}
                         </p>
-                        <p class="text-[10px] text-zinc-400">Bahasa Baku</p>
+                        <p class="text-[11px] text-zinc-400">Bahasa Baku</p>
                       </div>
                     </div>
                     {#if $currentLocale === "id"}
@@ -399,22 +401,23 @@
                   </button>
 
                   <button
-                    class="flex items-center justify-between p-3 rounded-2xl border transition-all cursor-pointer {$currentLocale ===
+                    type="button"
+                    class="flex items-center justify-between p-3 rounded-lg border transition-colors cursor-pointer {$currentLocale ===
                     'en'
-                      ? 'bg-crimson-500/15 border-crimson-500 shadow-sm shadow-crimson-500/15 text-white'
-                      : 'bg-white/[0.03] border-white/10 text-zinc-300 hover:bg-white/[0.06]'}"
+                      ? 'bg-crimson-500/15 border-crimson-500 text-white'
+                      : 'bg-surface-elevated border-transparent text-zinc-300 hover:bg-surface-highlight'}"
                     on:click={() => currentLocale.set("en")}
                   >
                     <div class="flex items-center gap-2.5">
                       <span
-                        class="w-7 h-7 rounded-xl bg-white/[0.08] flex items-center justify-center font-bold text-[11px] font-mono"
+                        class="w-7 h-7 rounded-md bg-surface-highlight flex items-center justify-center font-bold text-xs"
                         >EN</span
                       >
                       <div class="text-left">
                         <p class="text-xs font-bold leading-tight">
                           {$t("lang_en")}
                         </p>
-                        <p class="text-[10px] text-zinc-400">International</p>
+                        <p class="text-[11px] text-zinc-400">International</p>
                       </div>
                     </div>
                     {#if $currentLocale === "en"}
@@ -438,62 +441,65 @@
 
               <!-- Close Button Action Preference -->
               <div>
-                <span class="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
+                <span class="text-xs font-medium text-zinc-400">
                   Tindakan Tombol Tutup ('X')
                 </span>
                 <div class="grid grid-cols-3 gap-2 mt-1.5">
                   <button
-                    class="py-2 px-2.5 rounded-xl border text-center transition-all cursor-pointer {$closeActionStore === 'ask'
+                    type="button"
+                    class="py-2 px-2.5 rounded-lg border text-center transition-colors cursor-pointer {$closeActionStore === 'ask'
                       ? 'bg-crimson-500/15 border-crimson-500 text-white font-semibold'
-                      : 'bg-white/[0.03] border-white/10 text-zinc-400 hover:text-white'}"
+                      : 'bg-surface-elevated border-transparent text-zinc-300 hover:text-white hover:bg-surface-highlight'}"
                     on:click={() => {
                       closeActionStore.set('ask');
                       showToast('Tombol Tutup: Tanya Setiap Kali');
                     }}
                   >
-                    <div class="text-[11px] leading-tight font-medium">Tanya Selalu</div>
-                    <div class="text-[9px] text-zinc-500 mt-0.5">Prompt Dialog</div>
+                    <div class="text-xs leading-tight font-medium">Tanya Selalu</div>
+                    <div class="text-[11px] text-muted mt-0.5">Prompt Dialog</div>
                   </button>
 
                   <button
-                    class="py-2 px-2.5 rounded-xl border text-center transition-all cursor-pointer {$closeActionStore === 'tray'
+                    type="button"
+                    class="py-2 px-2.5 rounded-lg border text-center transition-colors cursor-pointer {$closeActionStore === 'tray'
                       ? 'bg-crimson-500/15 border-crimson-500 text-white font-semibold'
-                      : 'bg-white/[0.03] border-white/10 text-zinc-400 hover:text-white'}"
+                      : 'bg-surface-elevated border-transparent text-zinc-300 hover:text-white hover:bg-surface-highlight'}"
                     on:click={() => {
                       closeActionStore.set('tray');
                       showToast('Tombol Tutup: Sembunyi ke Background');
                     }}
                   >
-                    <div class="text-[11px] leading-tight font-medium">System Tray</div>
-                    <div class="text-[9px] text-zinc-500 mt-0.5">Jalan Background</div>
+                    <div class="text-xs leading-tight font-medium">System Tray</div>
+                    <div class="text-[11px] text-muted mt-0.5">Jalan Background</div>
                   </button>
 
                   <button
-                    class="py-2 px-2.5 rounded-xl border text-center transition-all cursor-pointer {$closeActionStore === 'quit'
+                    type="button"
+                    class="py-2 px-2.5 rounded-lg border text-center transition-colors cursor-pointer {$closeActionStore === 'quit'
                       ? 'bg-crimson-500/15 border-crimson-500 text-white font-semibold'
-                      : 'bg-white/[0.03] border-white/10 text-zinc-400 hover:text-white'}"
+                      : 'bg-surface-elevated border-transparent text-zinc-300 hover:text-white hover:bg-surface-highlight'}"
                     on:click={() => {
                       closeActionStore.set('quit');
                       showToast('Tombol Tutup: Langsung Keluar');
                     }}
                   >
-                    <div class="text-[11px] leading-tight font-medium">Keluar</div>
-                    <div class="text-[9px] text-zinc-500 mt-0.5">Tutup Total</div>
+                    <div class="text-xs leading-tight font-medium">Keluar</div>
+                    <div class="text-[11px] text-muted mt-0.5">Tutup Total</div>
                   </button>
                 </div>
               </div>
 
               <!-- Discord Rich Presence Switch -->
-              <div class="flex items-center justify-between p-3 rounded-2xl bg-white/[0.02] border border-white/[0.06]">
+              <div class="flex items-center justify-between p-3 rounded-lg bg-surface-elevated">
                 <div class="flex items-center gap-2.5">
-                  <span class="w-7 h-7 rounded-xl bg-[#5865F2]/20 text-[#5865F2] flex items-center justify-center shrink-0">
+                  <span class="w-7 h-7 rounded-md bg-[#5865F2]/20 text-[#5865F2] flex items-center justify-center shrink-0">
                     <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
                       <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.929 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.894.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/>
                     </svg>
                   </span>
                   <div>
                     <div class="text-xs font-bold text-white leading-tight">Discord Rich Presence</div>
-                    <div class="text-[10px] text-zinc-400">Tampilkan judul & status pemutaran di profil Discord</div>
+                    <div class="text-[11px] text-zinc-400">Tampilkan judul & status pemutaran di profil Discord</div>
                   </div>
                 </div>
                 <button
@@ -503,7 +509,7 @@
                     isDiscordRpcEnabled.set(next);
                     showToast(next ? 'Discord Rich Presence Diaktifkan' : 'Discord Rich Presence Dinonaktifkan');
                   }}
-                  class="w-10 h-5 rounded-full transition-colors relative cursor-pointer {$isDiscordRpcEnabled ? 'bg-crimson-600' : 'bg-white/10'}"
+                  class="w-10 h-5 rounded-full transition-colors relative cursor-pointer {$isDiscordRpcEnabled ? 'bg-crimson-600' : 'bg-surface-highlight'}"
                   aria-label="Toggle Discord RPC"
                 >
                   <span
@@ -513,12 +519,8 @@
               </div>
 
               <!-- Shortcut Reference Card -->
-              <div
-                class="p-3 rounded-2xl bg-white/[0.02] border border-white/[0.06]"
-              >
-                <div
-                  class="flex items-center gap-1.5 text-zinc-300 text-xs font-semibold mb-2"
-                >
+              <div class="p-3 rounded-lg bg-surface-elevated">
+                <div class="flex items-center gap-1.5 text-zinc-200 text-xs font-semibold mb-2">
                   <svg
                     class="w-3.5 h-3.5 text-crimson-400"
                     fill="none"
@@ -526,56 +528,35 @@
                     stroke-width="2"
                     viewBox="0 0 24 24"
                   >
-                    <rect x="2" y="4" width="20" height="16" rx="2" ry="2"
-                    ></rect>
-                    <path
-                      d="M6 8h.001M10 8h.001M14 8h.001M18 8h.001M6 12h.001M18 12h.001M8 16h8"
-                    ></path>
+                    <rect x="2" y="4" width="20" height="16" rx="2" ry="2"></rect>
+                    <path d="M6 8h.001M10 8h.001M14 8h.001M18 8h.001M6 12h.001M18 12h.001M8 16h8"></path>
                   </svg>
                   <span>Pintasan Keyboard Global</span>
                 </div>
-                <div class="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px]">
-                  <div class="flex items-center justify-between text-zinc-400">
+                <div class="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+                  <div class="flex items-center justify-between text-zinc-300">
                     <span>Play / Pause</span>
-                    <kbd
-                      class="px-1.5 py-0.5 rounded bg-white/10 text-zinc-200 font-mono text-[10px]"
-                      >Spasi</kbd
-                    >
+                    <kbd class="px-1.5 py-0.5 rounded bg-surface-highlight text-zinc-100 text-[11px]">Spasi</kbd>
                   </div>
-                  <div class="flex items-center justify-between text-zinc-400">
+                  <div class="flex items-center justify-between text-zinc-300">
                     <span>Atur Volume</span>
-                    <kbd
-                      class="px-1.5 py-0.5 rounded bg-white/10 text-zinc-200 font-mono text-[10px]"
-                      >↑ / ↓</kbd
-                    >
+                    <kbd class="px-1.5 py-0.5 rounded bg-surface-highlight text-zinc-100 text-[11px]">↑ / ↓</kbd>
                   </div>
-                  <div class="flex items-center justify-between text-zinc-400">
+                  <div class="flex items-center justify-between text-zinc-300">
                     <span>Maju / Mundur 5d</span>
-                    <kbd
-                      class="px-1.5 py-0.5 rounded bg-white/10 text-zinc-200 font-mono text-[10px]"
-                      >← / →</kbd
-                    >
+                    <kbd class="px-1.5 py-0.5 rounded bg-surface-highlight text-zinc-100 text-[11px]">← / →</kbd>
                   </div>
-                  <div class="flex items-center justify-between text-zinc-400">
+                  <div class="flex items-center justify-between text-zinc-300">
                     <span>Lagu Sblm / Ssdh</span>
-                    <kbd
-                      class="px-1.5 py-0.5 rounded bg-white/10 text-zinc-200 font-mono text-[10px]"
-                      >J / L</kbd
-                    >
+                    <kbd class="px-1.5 py-0.5 rounded bg-surface-highlight text-zinc-100 text-[11px]">J / L</kbd>
                   </div>
-                  <div class="flex items-center justify-between text-zinc-400">
+                  <div class="flex items-center justify-between text-zinc-300">
                     <span>Bisukan (Mute)</span>
-                    <kbd
-                      class="px-1.5 py-0.5 rounded bg-white/10 text-zinc-200 font-mono text-[10px]"
-                      >M</kbd
-                    >
+                    <kbd class="px-1.5 py-0.5 rounded bg-surface-highlight text-zinc-100 text-[11px]">M</kbd>
                   </div>
-                  <div class="flex items-center justify-between text-zinc-400">
+                  <div class="flex items-center justify-between text-zinc-300">
                     <span>Kembali / Tutup</span>
-                    <kbd
-                      class="px-1.5 py-0.5 rounded bg-white/10 text-zinc-200 font-mono text-[10px]"
-                      >Esc</kbd
-                    >
+                    <kbd class="px-1.5 py-0.5 rounded bg-surface-highlight text-zinc-100 text-[11px]">Esc</kbd>
                   </div>
                 </div>
               </div>
@@ -584,17 +565,16 @@
             <!-- TAB 2: Audio Quality & Cache -->
             <div class="space-y-3">
               <div>
-                <span
-                  class="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider"
-                >
+                <span class="text-xs font-medium text-zinc-400">
                   {$t("quality_setting")}
                 </span>
                 <div class="grid grid-cols-2 gap-3 mt-1.5">
                   <button
-                    class="p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between {$audioQualityStore ===
+                    type="button"
+                    class="p-3 rounded-lg border text-left transition-colors cursor-pointer flex items-center justify-between {$audioQualityStore ===
                     'high'
-                      ? 'bg-crimson-500/15 border-crimson-500 shadow-sm shadow-crimson-500/15 text-white'
-                      : 'bg-white/[0.03] border-white/10 text-zinc-300 hover:bg-white/[0.06]'}"
+                      ? 'bg-crimson-500/15 border-crimson-500 text-white'
+                      : 'bg-surface-elevated border-transparent text-zinc-300 hover:bg-surface-highlight'}"
                     on:click={() => {
                       audioQualityStore.set("high");
                       showToast(
@@ -604,15 +584,15 @@
                   >
                     <div class="flex items-center gap-2.5">
                       <span
-                        class="px-1.5 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 font-mono text-[10px] font-bold border border-amber-500/30"
+                        class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[11px] font-bold"
                         >HQ</span
                       >
                       <div>
                         <div class="font-bold text-xs text-white leading-tight">
                           {$t("quality_high")}
                         </div>
-                        <div class="text-[10px] text-zinc-400 mt-0.5">
-                          Opus 160kbps / AAC • Resolusi Master
+                        <div class="text-[11px] text-zinc-400 mt-0.5">
+                          Opus 160kbps / AAC • Kualitas Tertinggi
                         </div>
                       </div>
                     </div>
@@ -634,10 +614,11 @@
                   </button>
 
                   <button
-                    class="p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between {$audioQualityStore ===
+                    type="button"
+                    class="p-3 rounded-lg border text-left transition-colors cursor-pointer flex items-center justify-between {$audioQualityStore ===
                     'saver'
-                      ? 'bg-crimson-500/15 border-crimson-500 shadow-sm shadow-crimson-500/15 text-white'
-                      : 'bg-white/[0.03] border-white/10 text-zinc-300 hover:bg-white/[0.06]'}"
+                      ? 'bg-crimson-500/15 border-crimson-500 text-white'
+                      : 'bg-surface-elevated border-transparent text-zinc-300 hover:bg-surface-highlight'}"
                     on:click={() => {
                       audioQualityStore.set("saver");
                       showToast(
@@ -647,14 +628,14 @@
                   >
                     <div class="flex items-center gap-2.5">
                       <span
-                        class="px-1.5 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 font-mono text-[10px] font-bold border border-emerald-500/30"
+                        class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[11px] font-bold"
                         >ECO</span
                       >
                       <div>
                         <div class="font-bold text-xs text-white leading-tight">
                           {$t("quality_saver")}
                         </div>
-                        <div class="text-[10px] text-zinc-400 mt-0.5">
+                        <div class="text-[11px] text-zinc-400 mt-0.5">
                           Buffer cepat & hemat bandwidth
                         </div>
                       </div>
@@ -680,7 +661,7 @@
 
               <!-- Compact Notice Box -->
               <div
-                class="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-300/90 leading-relaxed flex items-center gap-2"
+                class="p-2.5 rounded-lg bg-surface-elevated text-xs text-amber-300 leading-relaxed flex items-center gap-2"
               >
                 <svg
                   class="w-3.5 h-3.5 text-amber-400 shrink-0"
@@ -697,20 +678,20 @@
               </div>
 
               <!-- Web Audio Crossfade Transition Card -->
-              <div class="p-3.5 rounded-2xl bg-white/[0.02] border border-white/[0.06] space-y-2">
+              <div class="p-3.5 rounded-lg bg-surface-elevated space-y-2">
                 <div class="flex items-center justify-between">
                   <div>
                     <h4 class="text-xs font-bold text-white">Transisi Lagu (Crossfade)</h4>
-                    <p class="text-[10px] text-zinc-400 mt-0.5">
+                    <p class="text-[11px] text-zinc-400 mt-0.5">
                       Peralihan halus antara dua lagu agar tidak ada jeda hening mendadak.
                     </p>
                   </div>
-                  <span class="text-xs font-mono font-bold text-crimson-400 bg-crimson-500/15 border border-crimson-500/25 px-2 py-0.5 rounded-md">
+                  <span class="text-xs tabular-nums font-bold text-crimson-400">
                     {$crossfadeDurationStore > 0 ? `${$crossfadeDurationStore} detik` : 'Nonaktif (0s)'}
                   </span>
                 </div>
                 <div class="flex items-center gap-3 pt-1">
-                  <span class="text-[10px] text-zinc-500 font-mono">0s</span>
+                  <span class="text-[11px] text-muted tabular-nums">0s</span>
                   <input
                     type="range"
                     min="0"
@@ -721,35 +702,32 @@
                       const val = Number((e.target as HTMLInputElement).value);
                       crossfadeDurationStore.set(val);
                     }}
-                    class="w-full accent-crimson-500 cursor-pointer h-1.5 bg-white/10 rounded-lg appearance-none"
+                    class="w-full accent-crimson-500 cursor-pointer h-1.5 bg-surface-highlight rounded-lg appearance-none"
                   />
-                  <span class="text-[10px] text-zinc-500 font-mono">10s</span>
+                  <span class="text-[11px] text-muted tabular-nums">10s</span>
                 </div>
               </div>
 
               <!-- Smart Audio Disk Cache Card -->
-              <div
-                class="p-3.5 rounded-2xl bg-white/[0.02] border border-white/[0.06] space-y-3"
-              >
+              <div class="p-3.5 rounded-lg bg-surface-elevated space-y-3">
                 <div class="flex items-center justify-between gap-3">
                   <div class="min-w-0">
                     <div class="flex items-center gap-2">
                       <h4 class="text-xs font-bold text-white">
                         Smart Cache & Mode Offline
                       </h4>
-                      <span
-                        class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
-                      >
+                      <span class="text-[11px] tabular-nums text-emerald-400 font-semibold">
                         {formatBytes(cacheStats?.totalBytes || 0)}
                       </span>
                     </div>
-                    <p class="text-[10px] text-zinc-400 mt-0.5 truncate">
+                    <p class="text-[11px] text-zinc-400 mt-0.5 truncate">
                       Lagu yang diputar otomatis tersimpan ke disk ({cacheStats?.totalFiles || 0} lagu siap putar offline)
                     </p>
                   </div>
 
                   <button
-                    class="px-3 py-1.5 rounded-xl bg-crimson-600/20 hover:bg-crimson-600 border border-crimson-500/30 text-xs font-semibold text-crimson-200 hover:text-white transition cursor-pointer flex items-center gap-1.5 shrink-0 active:scale-95 disabled:opacity-50"
+                    type="button"
+                    class="px-3 py-1.5 rounded-lg bg-crimson-500/15 hover:bg-crimson-600 text-xs font-semibold text-crimson-200 hover:text-white transition-colors cursor-pointer flex items-center gap-1.5 shrink-0 disabled:opacity-50"
                     on:click={handleClearCache}
                     disabled={isClearingCache || !cacheStats?.totalFiles}
                     title="Kosongkan seluruh file audio cache dari disk"
@@ -770,13 +748,14 @@
                   </button>
                 </div>
 
-                <!-- Cache Limit Pill Selector -->
-                <div class="pt-2 border-t border-white/[0.05] flex items-center justify-between text-[11px]">
-                  <span class="text-zinc-400 text-[10px]">Batas Kapasitas Disk (LRU):</span>
+                <!-- Cache Limit Selector -->
+                <div class="pt-2 border-t border-white/[0.06] flex items-center justify-between text-xs">
+                  <span class="text-zinc-400 text-[11px]">Batas Kapasitas Disk (LRU):</span>
                   <div class="flex items-center gap-1">
                     {#each [500, 1024, 2048, 0] as limit}
                       <button
-                        class="px-2 py-0.5 rounded-lg text-[10px] font-mono transition cursor-pointer {selectedLimitMb === limit ? 'bg-white/15 text-white font-bold border border-white/20' : 'text-zinc-400 hover:text-zinc-200 bg-white/[0.03]'}"
+                        type="button"
+                        class="px-2 py-0.5 rounded text-[11px] tabular-nums transition-colors cursor-pointer {selectedLimitMb === limit ? 'bg-crimson-600 text-white font-semibold' : 'text-zinc-300 hover:text-white bg-surface'}"
                         on:click={() => handleLimitChange(limit)}
                       >
                         {limit === 0 ? 'Unlimited' : limit >= 1024 ? (limit/1024) + ' GB' : limit + ' MB'}
@@ -786,13 +765,13 @@
                 </div>
 
                 <!-- Custom Cache Directory Location & Folder Actions -->
-                <div class="pt-2 border-t border-white/[0.05] flex flex-col gap-1.5 text-[11px]">
+                <div class="pt-2 border-t border-white/[0.06] flex flex-col gap-1.5 text-xs">
                   <div class="flex items-center justify-between gap-2">
-                    <span class="text-zinc-300 font-medium text-[10px]">{$t("cache_location_title")}</span>
+                    <span class="text-zinc-300 font-medium text-[11px]">{$t("cache_location_title")}</span>
                     <div class="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        class="px-2 py-0.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[10px] text-zinc-300 hover:text-white transition flex items-center gap-1 cursor-pointer"
+                        class="px-2 py-0.5 rounded bg-surface hover:bg-surface-highlight text-[11px] text-zinc-200 hover:text-white transition flex items-center gap-1 cursor-pointer"
                         on:click={handleOpenCacheFolder}
                         title="{$t('btn_open_folder')}"
                       >
@@ -804,7 +783,7 @@
 
                       <button
                         type="button"
-                        class="px-2 py-0.5 rounded-lg bg-crimson-600/20 hover:bg-crimson-600/35 border border-crimson-500/30 text-[10px] font-semibold text-crimson-200 hover:text-white transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        class="px-2 py-0.5 rounded bg-crimson-500/15 hover:bg-crimson-600 text-[11px] font-semibold text-crimson-200 hover:text-white transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
                         on:click={handleChangeCacheDir}
                         disabled={isChangingCacheDir}
                         title="{$t('btn_change_location')}"
@@ -822,7 +801,7 @@
 
                       <button
                         type="button"
-                        class="px-1.5 py-0.5 rounded-lg text-[10px] text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] transition cursor-pointer disabled:opacity-50"
+                        class="px-1.5 py-0.5 rounded text-[11px] text-zinc-400 hover:text-white hover:bg-surface transition cursor-pointer disabled:opacity-50"
                         on:click={handleResetCacheDir}
                         disabled={isChangingCacheDir}
                         title="{$t('btn_reset_default')}"
@@ -831,7 +810,7 @@
                       </button>
                     </div>
                   </div>
-                  <p class="text-[10px] font-mono text-zinc-400 truncate bg-black/25 px-2 py-0.5 rounded border border-white/[0.04]" title={cacheStats?.cacheDir || ''}>
+                  <p class="text-[11px] text-muted truncate bg-obsidian px-2 py-1 rounded" title={cacheStats?.cacheDir || ''}>
                     {cacheStats?.cacheDir || 'Default AppData'}
                   </p>
                 </div>
@@ -841,11 +820,9 @@
             <!-- TAB 3: About & Updates -->
             <div class="space-y-3">
               <!-- Compact Unified Brand Card -->
-              <div
-                class="p-3.5 rounded-2xl bg-gradient-to-br from-[#161824] to-[#10121C] border border-white/10 flex items-center gap-3.5 shadow-sm"
-              >
+              <div class="p-3.5 rounded-lg bg-surface-elevated flex items-center gap-3.5">
                 <div
-                  class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-crimson-600 via-crimson-500 to-rose-400 flex items-center justify-center shadow-lg shadow-crimson-500/25 shrink-0"
+                  class="w-11 h-11 rounded-lg bg-crimson-500 flex items-center justify-center shrink-0"
                 >
                   <svg
                     class="w-6 h-6 text-white"
@@ -860,49 +837,28 @@
                 </div>
                 <div class="flex-1 min-w-0">
                   <div class="flex items-center gap-2 flex-wrap">
-                    <h4 class="text-sm font-extrabold text-white">
+                    <h4 class="text-sm font-bold text-white">
                       Dengerin Desktop
                     </h4>
-                    <span
-                      class="text-[9px] font-bold px-1.5 py-0.2 rounded bg-crimson-500/20 border border-crimson-500/30 text-crimson-400 font-mono"
-                      >{CURRENT_APP_VERSION}</span
-                    >
-                    <span
-                      class="text-[9px] font-medium px-1.5 py-0.2 rounded {$updateState?.isInstalled ? 'bg-sky-500/20 border-sky-500/30 text-sky-400' : 'bg-emerald-500/20 border-emerald-500/30 text-emerald-400'} border font-mono"
-                    >
-                      {$updateState?.isInstalled ? $t('package_installed') : $t('package_portable')}
+                    <span class="text-xs font-semibold text-crimson-400 tabular-nums">
+                      {CURRENT_APP_VERSION}
+                    </span>
+                    <span class="text-[11px] text-muted">
+                      • {$updateState?.isInstalled ? $t('package_installed') : $t('package_portable')}
                     </span>
                   </div>
-                  <p
-                    class="text-[11px] text-zinc-300 leading-relaxed mt-1"
-                  >
+                  <p class="text-[11px] text-zinc-300 leading-relaxed mt-1">
                     {$t("about_desc")}
                   </p>
-                  <div
-                    class="flex items-center gap-1.5 mt-1.5 text-[9px] font-medium text-zinc-300"
-                  >
-                    <span
-                      class="px-1.5 py-0.2 rounded bg-white/[0.06] border border-white/10"
-                      >{$t('zero_ads')}</span
-                    >
-                    <span
-                      class="px-1.5 py-0.2 rounded bg-white/[0.06] border border-white/10"
-                      >{$t('free_rp0')}</span
-                    >
-                    <span
-                      class="px-1.5 py-0.2 rounded bg-white/[0.06] border border-white/10"
-                      >{$t('low_ram')}</span
-                    >
-                  </div>
-                  <div class="mt-2.5">
+                  <p class="text-[11px] text-muted mt-1">
+                    {$t('zero_ads')} • {$t('free_rp0')} • {$t('low_ram')}
+                  </p>
+                  <div class="mt-2">
                     <button
                       type="button"
-                      class="px-2.5 py-1 rounded-xl bg-crimson-500/15 hover:bg-crimson-500/25 border border-crimson-500/30 text-[10px] font-semibold text-crimson-300 hover:text-white transition cursor-pointer flex items-center gap-1.5"
+                      class="px-2.5 py-1 rounded-md bg-surface hover:bg-surface-highlight text-[11px] font-semibold text-zinc-200 hover:text-white transition-colors cursor-pointer inline-flex items-center gap-1.5"
                       on:click={() => isWhatsNewOpen.set(true)}
                     >
-                      <svg class="w-3.5 h-3.5 text-crimson-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/>
-                      </svg>
                       <span>{$t('whats_new_btn')}</span>
                     </button>
                   </div>
@@ -910,13 +866,11 @@
               </div>
 
               <!-- Combined GitHub & Update Card -->
-              <div
-                class="p-3 rounded-2xl bg-white/[0.02] border border-white/[0.06] space-y-2.5"
-              >
+              <div class="p-3.5 rounded-lg bg-surface-elevated space-y-2.5">
                 <div class="flex items-center justify-between">
                   <div class="flex items-center gap-2.5">
                     <div
-                      class="w-7 h-7 rounded-lg bg-white/10 flex items-center justify-center text-white shrink-0"
+                      class="w-7 h-7 rounded-md bg-surface flex items-center justify-center text-white shrink-0"
                     >
                       <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
                         <path
@@ -930,14 +884,15 @@
                       <h4 class="text-xs font-bold text-white leading-tight">
                         GitHub & Komporkode
                       </h4>
-                      <p class="text-[10px] text-zinc-400 font-mono">
+                      <p class="text-[11px] text-muted">
                         GNU GPLv3 Open Source License
                       </p>
                     </div>
                   </div>
 
                   <button
-                    class="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-semibold text-zinc-200 transition cursor-pointer flex items-center gap-1.5"
+                    type="button"
+                    class="px-2.5 py-1 rounded-md bg-surface hover:bg-surface-highlight text-xs font-semibold text-zinc-200 transition-colors cursor-pointer flex items-center gap-1.5"
                     on:click={openGithub}
                     title="Buka Repositori di GitHub"
                   >
@@ -949,9 +904,7 @@
                       stroke="currentColor"
                       stroke-width="2"
                     >
-                      <path
-                        d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"
-                      ></path>
+                      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
                       <polyline points="15 3 21 3 21 9"></polyline>
                       <line x1="10" y1="14" x2="21" y2="3"></line>
                     </svg>
@@ -959,34 +912,18 @@
                 </div>
 
                 <!-- Update Status & Action Row -->
-                <div
-                  class="pt-2 border-t border-white/[0.06] text-xs space-y-2"
-                >
+                <div class="pt-2 border-t border-white/[0.06] text-xs space-y-2">
                   {#if $isCheckingUpdate}
                     <div class="flex items-center gap-2 py-1">
-                      <div
-                        class="w-3 h-3 border-2 border-white/20 border-t-crimson-500 rounded-full animate-spin"
-                      ></div>
-                      <span class="text-zinc-400 text-[11px]"
-                        >Memeriksa pembaruan di GitHub...</span
-                      >
+                      <div class="w-3 h-3 border-2 border-white/20 border-t-crimson-500 rounded-full animate-spin"></div>
+                      <span class="text-zinc-400 text-[11px]">Memeriksa pembaruan di GitHub...</span>
                     </div>
                   {:else if $updateState?.hasUpdate}
-                    <!-- Dedicated update card when update is actually available -->
-                    <div class="p-2.5 rounded-xl bg-crimson-500/10 border border-crimson-500/20 space-y-2">
-                      <div class="flex items-center justify-between">
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                          <span
-                            class="w-2 h-2 rounded-full bg-crimson-400 shadow-[0_0_6px_#E61E38] animate-pulse"
-                          ></span>
-                          <span class="text-crimson-300 font-bold text-xs">Pembaruan Tersedia:</span>
-                          <span class="px-1.5 py-0.5 rounded bg-crimson-500/25 text-white font-mono font-bold text-[10px]">
-                            {$updateState.latestVersion}
-                          </span>
-                          <span class="px-1.5 py-0.5 rounded {$updateState.isInstalled ? 'bg-sky-500/25 text-sky-200 border border-sky-500/30' : 'bg-emerald-500/25 text-emerald-200 border border-emerald-500/30'} font-mono text-[9px]">
-                            {$updateState.isInstalled ? 'Installer .exe' : 'Portable .zip'}
-                          </span>
-                        </div>
+                    <div class="p-2.5 rounded-md bg-surface border border-crimson-500/25 space-y-2">
+                      <div class="flex items-center gap-1.5 flex-wrap text-xs">
+                        <span class="text-crimson-300 font-bold">Pembaruan Tersedia:</span>
+                        <span class="text-white tabular-nums font-bold">{$updateState.latestVersion}</span>
+                        <span class="text-muted">({$updateState.isInstalled ? 'Installer .exe' : 'Portable .zip'})</span>
                       </div>
 
                       <p class="text-[11px] text-zinc-300 leading-snug">
@@ -1002,59 +939,34 @@
                       <div class="flex items-center gap-2 pt-1">
                         {#if $downloadedFilePath}
                           <button
-                            class="flex-1 py-1.5 px-3 rounded-lg bg-crimson-600 hover:bg-crimson-500 text-white font-bold text-xs transition cursor-pointer shadow-sm flex items-center justify-center gap-1.5"
+                            type="button"
+                            class="flex-1 py-1.5 px-3 rounded-md bg-crimson-600 hover:bg-crimson-500 text-white font-bold text-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
                             on:click={installAndRestartUpdate}
-                            title="Terapkan pembaruan dan mulai ulang aplikasi secara otomatis"
                           >
-                            <svg
-                              class="w-3.5 h-3.5"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2"
-                              viewBox="0 0 24 24"
-                            >
-                              <polygon
-                                points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"
-                              ></polygon>
-                            </svg>
                             <span>{$t('btn_install_restart')}</span>
                           </button>
                           <button
-                            class="py-1.5 px-3 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] text-zinc-300 hover:text-white font-medium text-xs transition cursor-pointer shadow-sm flex items-center gap-1 shrink-0"
+                            type="button"
+                            class="py-1.5 px-3 rounded-md bg-surface-highlight hover:bg-white/15 text-zinc-200 hover:text-white font-medium text-xs transition-colors cursor-pointer shrink-0"
                             on:click={revealDownloadedFile}
-                            title="Buka folder unduhan di Explorer"
                           >
-                            <svg
-                              class="w-3.5 h-3.5"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                d="M5 19a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5z"
-                              ></path>
-                            </svg>
                             <span>Buka Folder</span>
                           </button>
                         {:else if $isDownloadingUpdate}
                           <div class="space-y-1.5 w-full py-1">
                             <div class="flex items-center justify-between text-[11px] text-zinc-300">
-                              <span class="flex items-center gap-1.5 font-medium">
-                                <span class="w-1.5 h-1.5 rounded-full bg-crimson-500 animate-pulse"></span>
-                                Mengunduh...
-                              </span>
-                              <span class="font-mono text-crimson-400 font-bold">
+                              <span class="font-medium">Mengunduh...</span>
+                              <span class="tabular-nums text-crimson-400 font-bold">
                                 {$downloadProgressData ? `${$downloadProgressData.percent}%` : '0%'}
                               </span>
                             </div>
-                            <div class="h-1.5 w-full bg-white/10 rounded-full overflow-hidden relative">
+                            <div class="h-1.5 w-full bg-surface-highlight rounded-full overflow-hidden relative">
                               <div
-                                class="h-full bg-gradient-to-r from-crimson-600 to-rose-500 rounded-full transition-all duration-150"
+                                class="h-full bg-crimson-500 rounded-full transition-all duration-150"
                                 style="width: {$downloadProgressData ? $downloadProgressData.percent : 0}%"
                               ></div>
                             </div>
-                            <div class="flex items-center justify-between text-[9px] text-zinc-400 font-mono">
+                            <div class="flex items-center justify-between text-[11px] text-muted tabular-nums">
                               <span>
                                 {$downloadProgressData && $downloadProgressData.total > 0
                                   ? `${formatBytes($downloadProgressData.downloaded)} / ${formatBytes($downloadProgressData.total)}`
@@ -1065,29 +977,21 @@
                           </div>
                         {:else}
                           <button
-                            class="w-full py-1.5 px-3 rounded-lg bg-crimson-500 hover:bg-crimson-600 text-white font-bold text-xs transition cursor-pointer shadow-sm shadow-crimson-500/30 flex items-center justify-center gap-1.5"
+                            type="button"
+                            class="w-full py-1.5 px-3 rounded-md bg-crimson-600 hover:bg-crimson-500 text-white font-bold text-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
                             on:click={() => startDownloadUpdate()}
-                            title="Unduh paket pembaruan resmi langsung ke folder Downloads"
                           >
-                            <svg
-                              class="w-3.5 h-3.5"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2"
-                              viewBox="0 0 24 24"
-                            >
-                              <path d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16" />
-                            </svg>
                             <span>Unduh Pembaruan ({$updateState.isInstalled ? 'Installer' : 'Portabel'})</span>
                           </button>
                         {/if}
                       </div>
 
                       {#if !$downloadedFilePath && !$isDownloadingUpdate}
-                        <div class="flex items-center justify-between text-[10px] text-zinc-400 pt-1 border-t border-white/[0.06]">
+                        <div class="flex items-center justify-between text-[11px] text-zinc-400 pt-1 border-t border-white/[0.06]">
                           <span>Pilihan alternatif:</span>
                           {#if $updateState.isInstalled && $updateState.portableUrl}
                             <button
+                              type="button"
                               class="text-crimson-400 hover:text-crimson-300 hover:underline cursor-pointer"
                               on:click={() => startDownloadUpdate($updateState?.portableUrl, $updateState?.portableFileName)}
                             >
@@ -1095,6 +999,7 @@
                             </button>
                           {:else if !$updateState.isInstalled && $updateState.installerUrl}
                             <button
+                              type="button"
                               class="text-crimson-400 hover:text-crimson-300 hover:underline cursor-pointer"
                               on:click={() => startDownloadUpdate($updateState?.installerUrl, $updateState?.installerFileName)}
                             >
@@ -1105,18 +1010,13 @@
                       {/if}
                     </div>
                   {:else}
-                    <!-- Normal status when app is up-to-date -->
                     <div class="flex items-center justify-between py-0.5">
-                      <div class="flex items-center gap-2">
-                        <span
-                          class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34D399]"
-                        ></span>
-                        <span class="text-emerald-400 text-[11px] font-medium"
-                          >{$t("app_up_to_date")} ({$updateState?.currentVersion || CURRENT_APP_VERSION})</span
-                        >
-                      </div>
+                      <span class="text-emerald-400 text-[11px] font-medium tabular-nums">
+                        {$t("app_up_to_date")} ({$updateState?.currentVersion || CURRENT_APP_VERSION})
+                      </span>
                       <button
-                        class="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-medium text-zinc-300 hover:text-white transition cursor-pointer disabled:opacity-50"
+                        type="button"
+                        class="px-2.5 py-1 rounded-md bg-surface hover:bg-surface-highlight text-[11px] font-medium text-zinc-200 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
                         on:click={checkForUpdatesManual}
                         disabled={$isCheckingUpdate}
                       >
@@ -1130,15 +1030,16 @@
           {/if}
         </div>
 
-        <!-- Dialog Footer (Clean & Compact) -->
+        <!-- Dialog Footer -->
         <div
           class="pt-3 border-t border-white/[0.06] flex items-center justify-between shrink-0"
         >
-          <span class="text-[10px] text-zinc-500 font-mono"
-            >Dengerin Desktop • Tekan Esc untuk menutup</span
-          >
+          <span class="text-[11px] text-muted">
+            Dengerin Desktop • Tekan Esc untuk menutup
+          </span>
           <button
-            class="px-4 py-1.5 rounded-xl bg-crimson-500 hover:bg-crimson-600 text-white font-semibold text-xs transition cursor-pointer shadow-md shadow-crimson-500/25"
+            type="button"
+            class="px-4 py-1.5 rounded-lg bg-crimson-600 hover:bg-crimson-500 text-white font-semibold text-xs transition-colors cursor-pointer"
             on:click={() => isSettingsOpen.set(false)}
           >
             {$t("close")}

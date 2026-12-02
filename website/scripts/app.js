@@ -7,29 +7,29 @@ const GITHUB_API_LATEST_URL = `https://api.github.com/repos/${REPO_OWNER}/${REPO
 const ALLOWED_RELEASE_PREFIX = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/`;
 
 const FALLBACK_RELEASE = {
-  tag_name: "v1.4.1",
-  published_at: "2026-11-08T00:00:00Z",
-  html_url: `${GITHUB_RELEASES_URL}/tag/v1.4.1`,
+  tag_name: "v1.5.0",
+  published_at: "2026-12-02T00:00:00Z",
+  html_url: `${GITHUB_RELEASES_URL}/tag/v1.5.0`,
   assets: [
     {
       name: "dengerin-windows-amd64-installer.exe",
       size: null,
-      browser_download_url: `${GITHUB_RELEASES_URL}/download/v1.4.1/dengerin-windows-amd64-installer.exe`
+      browser_download_url: `${GITHUB_RELEASES_URL}/download/v1.5.0/dengerin-windows-amd64-installer.exe`
     },
     {
       name: "dengerin-windows-amd64-portable.zip",
       size: null,
-      browser_download_url: `${GITHUB_RELEASES_URL}/download/v1.4.1/dengerin-windows-amd64-portable.zip`
+      browser_download_url: `${GITHUB_RELEASES_URL}/download/v1.5.0/dengerin-windows-amd64-portable.zip`
     },
     {
       name: "dengerin-linux-amd64.tar.gz",
       size: null,
-      browser_download_url: `${GITHUB_RELEASES_URL}/download/v1.4.1/dengerin-linux-amd64.tar.gz`
+      browser_download_url: `${GITHUB_RELEASES_URL}/download/v1.5.0/dengerin-linux-amd64.tar.gz`
     },
     {
       name: "dengerin-macos-universal.zip",
       size: null,
-      browser_download_url: `${GITHUB_RELEASES_URL}/download/v1.4.1/dengerin-macos-universal.zip`
+      browser_download_url: `${GITHUB_RELEASES_URL}/download/v1.5.0/dengerin-macos-universal.zip`
     }
   ]
 };
@@ -190,7 +190,7 @@ const I18N = {
     "dl.statusFallback": "Mode cadangan (GitHub API tidak terjangkau)",
     "dl.metaPrefix": "Versi",
     "dl.published": "Dirilis",
-    "dl.fallbackBanner": "Metadata langsung dari API GitHub gagal dimuat (batasan kuota atau gangguan jaringan). Tautan tetap mengarah ke berkas rilis resmi v1.4.1 di GitHub.",
+    "dl.fallbackBanner": "Metadata langsung dari API GitHub gagal dimuat (batasan kuota atau gangguan jaringan). Tautan tetap mengarah ke berkas rilis resmi v1.5.0 di GitHub.",
     "dl.retry": "Coba Muat Ulang",
     "dl.allReleases": "Semua Rilis di GitHub",
     "dl.tablistAria": "Pilih platform desktop",
@@ -236,6 +236,14 @@ const I18N = {
     "rel.kicker": "Catatan Rilis",
     "rel.title": "Riwayat pembaruan terbaru",
     "rel.desc": "Disarikan langsung dari berkas CHANGELOG.md repositori proyek. Tekan Ctrl+F untuk mencari catatan versi tertentu secara instan.",
+    "rel.150.badge": "Rilis Fitur",
+    "rel.150.title": "Studio Obsidian, Now Playing Adaptif & 3D Cover Deck",
+    "rel.150.date": "2 Desember 2026",
+    "rel.150.lead": "Redesign visual Studio Obsidian yang tenang, layar Now Playing adaptif dengan spektrum 60fps, Command Palette (Ctrl+K), Halaman Artis, mesin Crossfade/Loudness, serta header 3D Fanned Album Deck.",
+    "rel.150.p1": "Layar Now Playing immersive lengkap dengan spektrum audio, warna ambient, dan framing otomatis landscape/kotak/portrait.",
+    "rel.150.p2": "Command Palette (Ctrl+K), Halaman Artis khusus, serta dukungan Crossfade, Gapless, dan Loudness Normalization.",
+    "rel.150.p3": "Playlist Pro dengan drag-and-drop dan header 3D Fanned Album Deck di Playlist, Favorit, serta Riwayat Putar.",
+    "rel.150.p4": "Perbaikan context menu lagu agar selalu tampil utuh di atas Player Bar serta stabilitas fetch data dan animasi.",
     "rel.141.badge": "Perbaikan Bug",
     "rel.141.title": "Isolasi Lagu Populer & Sinkronisasi Versi",
     "rel.141.date": "8 November 2026",
@@ -353,7 +361,7 @@ const I18N = {
     "dl.statusFallback": "Fallback mode (GitHub API unreachable)",
     "dl.metaPrefix": "Version",
     "dl.published": "Published",
-    "dl.fallbackBanner": "Could not load live metadata from GitHub API (rate limit or network interruption). Direct links point to the baseline v1.4.1 GitHub Release assets.",
+    "dl.fallbackBanner": "Could not load live metadata from GitHub API (rate limit or network interruption). Direct links point to the baseline v1.5.0 GitHub Release assets.",
     "dl.retry": "Retry Sync",
     "dl.allReleases": "All GitHub Releases",
     "dl.tablistAria": "Select desktop platform",
@@ -399,6 +407,14 @@ const I18N = {
     "rel.kicker": "Release History",
     "rel.title": "Recent updates",
     "rel.desc": "Taken directly from the repository CHANGELOG.md. Use Ctrl+F to search across versions immediately.",
+    "rel.150.badge": "Feature Release",
+    "rel.150.title": "Studio Obsidian, Adaptive Now Playing & 3D Cover Deck",
+    "rel.150.date": "December 2, 2026",
+    "rel.150.lead": "Introduces the calm Studio Obsidian visual system, adaptive Now Playing view with a 60fps spectrum, Command Palette (Ctrl+K), Artist View, Crossfade/Loudness engine, and interactive 3D Fanned Album Deck headers.",
+    "rel.150.p1": "Immersive Now Playing view with 60fps spectrum visualizer, ambient colors, and automatic landscape/square/portrait artwork framing.",
+    "rel.150.p2": "Command Palette (Ctrl+K), dedicated Artist View, plus Crossfade, Gapless pre-buffering, and Loudness Normalization.",
+    "rel.150.p3": "Playlist Pro with drag-and-drop reordering and interactive 3D Fanned Album Deck headers on Playlist, Favorites, and History.",
+    "rel.150.p4": "Fixed track context menu clipping above the Player Bar plus improved stream fetch and animation stability.",
     "rel.141.badge": "Bug Fix",
     "rel.141.title": "Popular Tracks Isolation & Version Sync",
     "rel.141.date": "November 8, 2026",

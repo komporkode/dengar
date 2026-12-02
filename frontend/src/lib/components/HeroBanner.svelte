@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte'
   import { handleCoverError } from '../stores/offlineStore'
+  import { isYouTubeLetterboxThumbnail } from '../utils/imageAspect'
 
   export let tag = ''
   export let title = ''
@@ -12,7 +13,7 @@
   export let showShuffle = true
   export let shuffleTitle = 'Putar Acak'
   export let trackId: string | undefined = undefined
-  export let heightClass = 'h-[250px] sm:h-[265px] md:h-[275px]'
+  export let heightClass = 'h-[210px] sm:h-[230px] md:h-[245px]'
 
   const dispatch = createEventDispatcher<{
     play: void
@@ -20,6 +21,20 @@
   }>()
 
   let imgFailed = false
+  let isLetterbox = false
+  let lastImageUrl = ''
+
+  $: if (imageUrl !== lastImageUrl) {
+    lastImageUrl = imageUrl
+    imgFailed = false
+    isLetterbox = false
+  }
+
+  function onImgLoad(e: Event) {
+    const img = e.currentTarget as HTMLImageElement | null
+    if (!img) return
+    isLetterbox = isYouTubeLetterboxThumbnail(imageUrl, img.naturalWidth, img.naturalHeight)
+  }
 
   function onImgError(e: Event) {
     imgFailed = true
@@ -27,62 +42,56 @@
   }
 </script>
 
+<!-- Editorial Hero Banner with right-pinned landscape/square cover dissolve -->
 <div
-  class="relative overflow-hidden rounded-3xl {heightClass} bg-[#0A0B14] border border-white/[0.08] shadow-2xl p-6 sm:p-7 md:p-8 select-none transition-all group"
+  class="relative overflow-hidden rounded-xl {heightClass} bg-surface border border-white/[0.06] p-5 sm:p-6 md:p-7 select-none transition-colors group"
 >
-  <!-- Top-edge luminous accent line -->
-  <div class="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/15 to-transparent pointer-events-none z-20"></div>
-
-  <!-- Ambient background glow if no image or fallback (Consistent Crimson brand palette) -->
-  <div class="absolute -right-16 -top-16 w-96 h-96 bg-crimson-600/10 rounded-full blur-[140px] pointer-events-none z-0"></div>
-
-  <!-- Full-height background cover image pinned to right, 100% height fit with zero crop & seamless dissolve -->
   {#if imageUrl && !imgFailed}
     <div
       class="absolute right-0 top-0 bottom-0 h-full pointer-events-none select-none overflow-hidden z-0 flex justify-end"
     >
-      <div class="relative h-full flex items-center justify-end banner-img-container">
+      <div class="relative h-full flex items-center justify-end banner-img-container {isLetterbox ? 'aspect-video' : ''}">
         <img
           src={imageUrl}
-          alt=""
-          class="block h-full w-auto max-w-none object-contain opacity-85 sm:opacity-95 filter blur-[0.1px] transition-transform duration-500 group-hover:scale-[1.01]"
-          loading="lazy"
+          alt={title || 'Sampul pilihan'}
+          fetchpriority="high"
+          class="{isLetterbox
+            ? 'w-full h-full object-cover'
+            : 'block h-full w-auto max-w-none object-contain'} opacity-90 transition-transform duration-500 group-hover:scale-[1.015]"
+          on:load={onImgLoad}
           on:error={onImgError}
         />
-        <!-- Inner image vignette so the left edge dissolves smoothly into the card background -->
         <div class="absolute inset-0 banner-image-vignette pointer-events-none"></div>
       </div>
     </div>
+    <div class="absolute inset-0 banner-text-scrim pointer-events-none z-[1]"></div>
   {/if}
 
-  <!-- Banner Content (Left Column) with fixed standard height layout -->
-  <div class="relative z-10 flex flex-col justify-between h-full max-w-xl sm:max-w-2xl">
-    <div class="space-y-1.5 sm:space-y-2">
+  <!-- Left Content Column -->
+  <div class="relative z-10 flex flex-col justify-between h-full max-w-xl">
+    <div class="space-y-1.5">
       {#if tag}
-        <div class="inline-flex items-center gap-2">
-          <span class="text-[10px] sm:text-[11px] font-bold tracking-[0.16em] uppercase text-zinc-400 font-mono">
-            {tag}
-          </span>
-        </div>
+        <p class="text-xs font-semibold text-crimson-400">
+          {tag}
+        </p>
       {/if}
 
-      <h1 class="text-2xl sm:text-3xl md:text-3.5xl font-black text-white tracking-tight leading-[1.18] drop-shadow-md line-clamp-2">
+      <h1 class="text-2xl sm:text-3xl font-bold text-white tracking-tight leading-tight line-clamp-2">
         {title}
       </h1>
 
       {#if subtitle}
-        <p class="text-xs sm:text-sm text-zinc-300 font-medium leading-relaxed line-clamp-1 max-w-lg">
+        <p class="text-sm text-zinc-300 line-clamp-1 max-w-lg">
           {subtitle}
         </p>
       {/if}
     </div>
 
-    <!-- Minimalist Controls Suite (Pill + Circle Glass Buttons) -->
-    <div class="flex items-center gap-3 pt-2 flex-wrap">
+    <div class="flex items-center gap-2.5 pt-2 flex-wrap">
       {#if showPlay}
         <button
           type="button"
-          class="h-11 sm:h-12 px-6 sm:px-7 rounded-full bg-crimson-600 hover:bg-crimson-500 border border-transparent text-white font-bold text-xs sm:text-sm inline-flex items-center gap-2.5 shadow-xl shadow-crimson-600/35 hover:shadow-crimson-600/50 hover:scale-[1.02] active:scale-95 transition-all cursor-pointer whitespace-nowrap shrink-0"
+          class="h-10 sm:h-11 px-5 sm:px-6 rounded-full bg-crimson-600 hover:bg-crimson-500 text-white font-semibold text-sm inline-flex items-center gap-2 transition-colors active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
           on:click={() => dispatch('play')}
           title={playLabel}
           aria-label={playLabel}
@@ -105,7 +114,7 @@
       {#if showShuffle}
         <button
           type="button"
-          class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 hover:border-white/20 text-zinc-200 hover:text-white flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer shrink-0"
+          class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-surface-highlight/90 hover:bg-white/15 text-zinc-100 flex items-center justify-center transition-colors active:scale-95 cursor-pointer shrink-0"
           on:click={() => dispatch('shuffle')}
           title={shuffleTitle}
           aria-label={shuffleTitle}
@@ -120,7 +129,6 @@
         </button>
       {/if}
 
-      <!-- Slot for custom extra actions (e.g. Refresh, Delete, Share) -->
       <slot />
     </div>
   </div>
@@ -131,32 +139,43 @@
     -webkit-mask-image: linear-gradient(
       90deg,
       transparent 0%,
-      rgba(0, 0, 0, 0.25) 8%,
-      rgba(0, 0, 0, 0.85) 20%,
-      black 32%
+      rgba(0, 0, 0, 0.28) 10%,
+      rgba(0, 0, 0, 0.85) 24%,
+      black 38%
     );
     mask-image: linear-gradient(
       90deg,
       transparent 0%,
-      rgba(0, 0, 0, 0.25) 8%,
-      rgba(0, 0, 0, 0.85) 20%,
-      black 32%
+      rgba(0, 0, 0, 0.28) 10%,
+      rgba(0, 0, 0, 0.85) 24%,
+      black 38%
     );
   }
 
   .banner-image-vignette {
+    background:
+      linear-gradient(
+        90deg,
+        #14161b 0%,
+        rgba(20, 22, 27, 0.55) 14%,
+        transparent 32%
+      ),
+      linear-gradient(
+        180deg,
+        rgba(20, 22, 27, 0.28) 0%,
+        transparent 18%,
+        transparent 82%,
+        rgba(20, 22, 27, 0.4) 100%
+      );
+  }
+
+  .banner-text-scrim {
     background: linear-gradient(
       90deg,
-      #0A0B14 0%,
-      rgba(10, 11, 20, 0.5) 10%,
-      transparent 24%
-    ),
-    linear-gradient(
-      180deg,
-      rgba(10, 11, 20, 0.25) 0%,
-      transparent 15%,
-      transparent 85%,
-      rgba(10, 11, 20, 0.35) 100%
+      #14161b 0%,
+      rgba(20, 22, 27, 0.94) 36%,
+      rgba(20, 22, 27, 0.65) 58%,
+      transparent 82%
     );
   }
 </style>

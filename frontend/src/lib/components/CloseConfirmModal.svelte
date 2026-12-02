@@ -41,7 +41,7 @@
 
 {#if $isCloseConfirmOpen}
   <div
-    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fade-in"
+    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 animate-fade-in"
     on:click|self={handleCancel}
     on:keydown={(e) => e.key === "Escape" && handleCancel()}
     role="dialog"
@@ -49,21 +49,21 @@
     tabindex="-1"
   >
     <div
-      class="w-full max-w-md bg-[#12141A] border border-white/10 rounded-2xl shadow-2xl p-6 text-white relative animate-scale-up"
+      class="w-full max-w-md bg-surface border border-white/[0.1] rounded-xl shadow-2xl p-6 text-white relative animate-scale-up"
     >
       <div class="flex items-center gap-3 mb-4">
-        <div class="w-10 h-10 rounded-xl bg-crimson-600/20 text-crimson-400 flex items-center justify-center shrink-0">
+        <div class="w-10 h-10 rounded-lg bg-crimson-500/15 text-crimson-400 flex items-center justify-center shrink-0">
           <svg class="w-5 h-5 fill-current" viewBox="0 0 24 24">
             <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
           </svg>
         </div>
         <div>
           <h3 class="text-lg font-bold text-white tracking-tight">{$t("close_dialog_title")}</h3>
-          <p class="text-xs text-white/50">{$t("close_dialog_subtitle")}</p>
+          <p class="text-xs text-zinc-400">{$t("close_dialog_subtitle")}</p>
         </div>
       </div>
 
-      <p class="text-sm text-white/70 mb-5 leading-relaxed">
+      <p class="text-sm text-zinc-300 mb-5 leading-relaxed">
         {$t("close_dialog_prompt")}
       </p>
 
@@ -72,9 +72,9 @@
           type="checkbox"
           id="rememberCloseChoice"
           bind:checked={rememberChoice}
-          class="w-4 h-4 rounded border-white/20 bg-white/5 text-crimson-600 focus:ring-0 focus:ring-offset-0 cursor-pointer"
+          class="w-4 h-4 rounded border-white/20 bg-surface-elevated text-crimson-600 focus:ring-0 focus:ring-offset-0 cursor-pointer"
         />
-        <span class="text-xs text-white/60 cursor-pointer">
+        <span class="text-xs text-zinc-300 cursor-pointer">
           {$t("close_dialog_remember")}
         </span>
       </label>
@@ -83,7 +83,7 @@
         <button
           type="button"
           on:click={handleMinimizeToTray}
-          class="flex-1 py-2.5 px-4 rounded-xl bg-crimson-600 hover:bg-crimson-500 active:scale-[0.98] text-white font-medium text-xs sm:text-sm transition-all shadow-lg shadow-crimson-600/20 flex items-center justify-center gap-2 cursor-pointer"
+          class="flex-1 py-2.5 px-4 rounded-lg bg-crimson-600 hover:bg-crimson-500 active:scale-[0.98] text-white font-medium text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
         >
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3"/>
@@ -94,7 +94,7 @@
         <button
           type="button"
           on:click={handleQuit}
-          class="py-2.5 px-4 rounded-xl bg-white/5 hover:bg-white/10 active:scale-[0.98] text-white/80 hover:text-white font-medium text-xs sm:text-sm transition-all border border-white/5 cursor-pointer"
+          class="py-2.5 px-4 rounded-lg bg-surface-elevated hover:bg-surface-highlight active:scale-[0.98] text-zinc-200 hover:text-white font-medium text-xs sm:text-sm transition-colors cursor-pointer"
         >
           {$t("btn_quit_completely")}
         </button>
@@ -103,7 +103,7 @@
       <button
         type="button"
         on:click={handleCancel}
-        class="absolute top-4 right-4 w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 text-white/60 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+        class="absolute top-4 right-4 w-7 h-7 rounded-md bg-surface-elevated hover:bg-surface-highlight text-zinc-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
         aria-label={$t("close")}
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">

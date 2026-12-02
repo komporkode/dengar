@@ -1,6 +1,8 @@
 package backend
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -79,5 +81,70 @@ func TestParseSpotifyEmbedHTML(t *testing.T) {
 	}
 	if tracks[1].Title != "Fix You" || tracks[1].UploaderName != "Coldplay" {
 		t.Errorf("Track 1 mismatch: %+v", tracks[1])
+	}
+}
+
+func TestImportYouTubePlaylistInvidiousFallback(t *testing.T) {
+	invServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/playlists/PLTEST123" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"title": "Test Invidious Playlist",
+			"description": "Imported via Invidious",
+			"videos": [
+				{
+					"videoId": "abc123XYZ01",
+					"title": "Song One",
+					"author": "Artist One",
+					"lengthSeconds": 215,
+					"videoThumbnails": [{"url": "https://i.ytimg.com/vi/abc123XYZ01/hqdefault.jpg"}]
+				}
+			]
+		}`))
+	}))
+	defer invServer.Close()
+
+	pool := NewInstancePool([]string{}, []string{invServer.URL})
+	svc := NewPlaylistImportServiceWithDeps(pool, nil)
+
+	res, err := svc.Import("https://www.youtube.com/playlist?list=PLTEST123")
+	if err != nil {
+		t.Fatalf("Expected YouTube playlist import via Invidious pool to succeed, got error: %v", err)
+	}
+	if res.Name != "Test Invidious Playlist" || len(res.Tracks) != 1 {
+		t.Fatalf("Unexpected playlist result: %+v", res)
+	}
+	if res.Tracks[0].ID != "abc123XYZ01" || res.Tracks[0].DurationFormatted != "03:35" {
+		t.Errorf("Unexpected track item: %+v", res.Tracks[0])
+	}
+}
+
+func TestResolveSpotifyTracksToYouTubeIDs(t *testing.T) {
+	svc := NewPlaylistImportServiceWithDeps(nil, func(query, filterType string) (*SearchResponse, error) {
+		return &SearchResponse{
+			Items: []SearchResultItem{
+				{
+					ID:                "ytRealId999",
+					Title:             "Fix You",
+					UploaderName:      "Coldplay",
+					Duration:          295,
+					DurationFormatted: "04:55",
+					ThumbnailURL:      "https://i.ytimg.com/vi/ytRealId999/hqdefault.jpg",
+				},
+			},
+		}, nil
+	})
+
+	resolved := svc.ResolveSpotifyTracks([]SearchResultItem{
+		{ID: "sp_0", Title: "Fix You", UploaderName: "Coldplay", Duration: 290},
+	})
+	if len(resolved) != 1 {
+		t.Fatalf("Expected 1 resolved track, got %d", len(resolved))
+	}
+	if resolved[0].ID != "ytRealId999" {
+		t.Errorf("Expected Spotify track to resolve to real YouTube ID 'ytRealId999', got '%s'", resolved[0].ID)
 	}
 }

@@ -34,11 +34,10 @@
 {#if !$networkStore.isOnline}
   <!-- Offline Global Banner -->
   <aside
-    class="w-full bg-crimson-950/90 border-b border-crimson-500/40 text-white px-4 py-2 flex items-center justify-between gap-3 text-xs z-50 backdrop-blur-md shadow-md shadow-crimson-950/40 transition-all duration-300"
+    class="w-full bg-surface-elevated border-b border-crimson-500/40 text-white px-4 py-2 flex items-center justify-between gap-3 text-xs z-50 transition-colors"
     role="alert"
   >
     <div class="flex items-center gap-2.5 min-w-0">
-      <div class="w-2.5 h-2.5 rounded-full bg-crimson-500 animate-ping shrink-0"></div>
       <svg class="w-4 h-4 text-crimson-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <line x1="1" y1="1" x2="23" y2="23" />
         <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55" />
@@ -49,13 +48,14 @@
         <line x1="12" y1="20" x2="12.01" y2="20" />
       </svg>
       <div class="truncate">
-        <span class="font-bold text-crimson-200">{$t('network_offline_title')}</span>
+        <span class="font-semibold text-crimson-300">{$t('network_offline_title')}</span>
         <span class="text-zinc-300 ml-1">{$t('network_offline_desc')}</span>
       </div>
     </div>
     <div class="flex items-center gap-2 shrink-0">
       <button
-        class="px-2.5 py-1 rounded-lg bg-crimson-600 hover:bg-crimson-500 text-white font-semibold transition active:scale-95 cursor-pointer shadow-sm text-[11px] flex items-center gap-1"
+        type="button"
+        class="px-2.5 py-1 rounded-md bg-crimson-600 hover:bg-crimson-500 text-white font-semibold transition-colors cursor-pointer text-xs flex items-center gap-1"
         on:click={handleCheckNow}
         title="{$t('btn_check_network')}"
       >
@@ -67,9 +67,9 @@
     </div>
   </aside>
 {:else if showReconnectedPill}
-  <!-- Reconnected Brief Pill -->
+  <!-- Reconnected Brief Banner -->
   <aside
-    class="w-full bg-emerald-950/90 border-b border-emerald-500/40 text-emerald-200 px-4 py-1.5 flex items-center justify-between gap-3 text-xs z-50 backdrop-blur-md shadow-md shadow-emerald-950/30 transition-all duration-300"
+    class="w-full bg-surface-elevated border-b border-emerald-500/40 text-emerald-200 px-4 py-1.5 flex items-center justify-between gap-3 text-xs z-50 transition-colors"
     role="status"
   >
     <div class="flex items-center gap-2 min-w-0">
@@ -77,12 +77,14 @@
         <path d="M5 13l4 4L19 7" />
       </svg>
       <span class="font-semibold text-emerald-300">{$t('network_reconnected')}</span>
-      <span class="text-emerald-100/90 truncate">{$t('network_reconnected_desc')} {$networkStore.latencyMs ? `(~${$networkStore.latencyMs}ms)` : ''}</span>
+      <span class="text-zinc-200 truncate tabular-nums">{$t('network_reconnected_desc')} {$networkStore.latencyMs ? `(~${$networkStore.latencyMs}ms)` : ''}</span>
     </div>
     <button
+      type="button"
       class="text-emerald-400 hover:text-white transition p-1 cursor-pointer"
       on:click={() => showReconnectedPill = false}
       title="{$t('close')}"
+      aria-label={$t('close')}
     >
       <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
     </button>
@@ -90,7 +92,7 @@
 {:else if $networkStore.isWeak && !dismissedWeak}
   <!-- Weak Network Advisory Banner -->
   <aside
-    class="w-full bg-amber-950/80 border-b border-amber-500/30 text-amber-200 px-4 py-1.5 flex items-center justify-between gap-3 text-xs z-40 backdrop-blur-md transition-all duration-300"
+    class="w-full bg-surface-elevated border-b border-amber-500/35 text-amber-200 px-4 py-1.5 flex items-center justify-between gap-3 text-xs z-40 transition-colors"
     role="status"
   >
     <div class="flex items-center gap-2 min-w-0">
@@ -98,12 +100,13 @@
         <path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
       </svg>
       <span class="font-semibold text-amber-300">{$t('network_weak_title')}</span>
-      <span class="text-amber-100/80 truncate">{$t('network_weak_desc')} {$networkStore.latencyMs ? `(~${$networkStore.latencyMs}ms)` : ''}</span>
+      <span class="text-zinc-200 truncate tabular-nums">{$t('network_weak_desc')} {$networkStore.latencyMs ? `(~${$networkStore.latencyMs}ms)` : ''}</span>
     </div>
     <div class="flex items-center gap-2 shrink-0">
       {#if $audioQualityStore !== 'saver'}
         <button
-          class="px-2 py-0.5 rounded bg-amber-600/80 hover:bg-amber-500 text-white font-medium text-[11px] transition cursor-pointer"
+          type="button"
+          class="px-2.5 py-0.5 rounded bg-amber-600 hover:bg-amber-500 text-white font-medium text-xs transition-colors cursor-pointer"
           on:click={handleEnableSaverMode}
           title="{$t('btn_enable_saver')}"
         >
@@ -111,9 +114,11 @@
         </button>
       {/if}
       <button
+        type="button"
         class="text-amber-400 hover:text-white transition p-1 cursor-pointer"
         on:click={() => dismissedWeak = true}
         title="{$t('close')}"
+        aria-label={$t('close')}
       >
         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
       </button>

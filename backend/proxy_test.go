@@ -61,3 +61,72 @@ func TestAudioProxyHandler(t *testing.T) {
 	}
 }
 
+func TestAudioProxyDoesNotCommitTruncatedPartialRange(t *testing.T) {
+	chunkSize := 200 * 1024 // 200 KB (> MinValidAudioFileSize 128 KB)
+	totalSize := 1024 * 1024
+	payload := make([]byte, chunkSize)
+	copy(payload, []byte("\x1A\x45\xDF\xA3")) // WebM magic bytes
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "audio/webm")
+		w.Header().Set("Content-Range", "bytes 0-204799/1048576")
+		w.Header().Set("Content-Length", "204800")
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = w.Write(payload)
+	}))
+	defer upstream.Close()
+
+	cacheMgr, err := NewAudioCacheManager(t.TempDir(), 50*1024*1024)
+	if err != nil {
+		t.Fatalf("NewAudioCacheManager failed: %v", err)
+	}
+	proxy := NewAudioProxyHandlerWithCache(cacheMgr)
+
+	reqURL := "/api/audio-proxy?url=" + url.QueryEscape(upstream.URL) + "&video_id=vid-partial"
+	req := httptest.NewRequest(http.MethodGet, reqURL, nil)
+	req.Header.Set("Range", "bytes=0-204799")
+	rec := httptest.NewRecorder()
+	proxy.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusPartialContent {
+		t.Fatalf("Expected 206, got %d", rec.Code)
+	}
+	if _, _, found := cacheMgr.Get("vid-partial"); found {
+		t.Fatalf("Expected truncated 206 partial chunk (%d/%d bytes) NOT to be committed as complete .cache file", chunkSize, totalSize)
+	}
+}
+
+func TestAudioProxyCommitsComplete206Range(t *testing.T) {
+	totalSize := 200 * 1024
+	payload := make([]byte, totalSize)
+	copy(payload, []byte("\x1A\x45\xDF\xA3"))
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "audio/webm")
+		w.Header().Set("Content-Range", "bytes 0-204799/204800")
+		w.Header().Set("Content-Length", "204800")
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = w.Write(payload)
+	}))
+	defer upstream.Close()
+
+	cacheMgr, err := NewAudioCacheManager(t.TempDir(), 50*1024*1024)
+	if err != nil {
+		t.Fatalf("NewAudioCacheManager failed: %v", err)
+	}
+	proxy := NewAudioProxyHandlerWithCache(cacheMgr)
+
+	reqURL := "/api/audio-proxy?url=" + url.QueryEscape(upstream.URL) + "&video_id=vid-full-206"
+	req := httptest.NewRequest(http.MethodGet, reqURL, nil)
+	req.Header.Set("Range", "bytes=0-")
+	rec := httptest.NewRecorder()
+	proxy.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusPartialContent {
+		t.Fatalf("Expected 206, got %d", rec.Code)
+	}
+	if _, _, found := cacheMgr.Get("vid-full-206"); !found {
+		t.Fatalf("Expected complete 206 stream (0-204799/204800) to be committed to cache")
+	}
+}
+

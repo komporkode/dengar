@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -134,9 +135,7 @@ func (h *AudioProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	videoID := strings.TrimSpace(r.URL.Query().Get("video_id"))
 	if videoID != "" && h.cacheManager != nil {
 		if _, _, found := h.cacheManager.Get(videoID); !found {
-			rangeHeader := r.Header.Get("Range")
-			isFromStart := (rangeHeader == "" || strings.HasPrefix(rangeHeader, "bytes=0-"))
-			if isFromStart && (resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusPartialContent) {
+			if canCommitFullResponse(r.Header.Get("Range"), resp.StatusCode, resp.Header.Get("Content-Range")) {
 				tmpPath := filepath.Join(h.cacheManager.dir, sanitizeVideoID(videoID)+".tmp")
 				// shortcut: if another writer is creating the tmp file, fall back to plain proxying
 				if tmpFile, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644); err == nil {
@@ -144,7 +143,7 @@ func (h *AudioProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					tee := io.TeeReader(resp.Body, tmpFile)
 					written, copyErr := io.Copy(w, tee)
 					_ = tmpFile.Close()
-					if copyErr == nil && (resp.ContentLength <= 0 || written >= resp.ContentLength) && written >= MinValidAudioFileSize {
+					if copyErr == nil && isCompleteAudioStream(resp.StatusCode, resp.ContentLength, written, resp.Header.Get("Content-Range")) {
 						h.cacheManager.CommitStream(videoID, tmpPath, written, resp.Header.Get("Content-Type"))
 					} else {
 						_ = os.Remove(tmpPath)
@@ -157,6 +156,62 @@ func (h *AudioProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	w.WriteHeader(resp.StatusCode)
 	_, _ = io.Copy(w, resp.Body)
+}
+
+// parseContentRange parses HTTP Content-Range headers like "bytes 0-204799/1048576".
+func parseContentRange(header string) (start, end, total int64, ok bool) {
+	h := strings.TrimSpace(header)
+	if !strings.HasPrefix(strings.ToLower(h), "bytes ") {
+		return 0, 0, 0, false
+	}
+	spec := strings.TrimSpace(h[6:])
+	slashIdx := strings.IndexByte(spec, '/')
+	if slashIdx < 0 {
+		return 0, 0, 0, false
+	}
+	rangePart := strings.TrimSpace(spec[:slashIdx])
+	totalPart := strings.TrimSpace(spec[slashIdx+1:])
+	if totalPart == "*" || totalPart == "" {
+		return 0, 0, 0, false
+	}
+	dashIdx := strings.IndexByte(rangePart, '-')
+	if dashIdx < 0 {
+		return 0, 0, 0, false
+	}
+	s, err1 := strconv.ParseInt(strings.TrimSpace(rangePart[:dashIdx]), 10, 64)
+	e, err2 := strconv.ParseInt(strings.TrimSpace(rangePart[dashIdx+1:]), 10, 64)
+	tot, err3 := strconv.ParseInt(totalPart, 10, 64)
+	if err1 != nil || err2 != nil || err3 != nil || s < 0 || e < s || tot <= 0 {
+		return 0, 0, 0, false
+	}
+	return s, e, tot, true
+}
+
+// canCommitFullResponse checks upfront if an upstream response can represent a complete audio file from byte 0.
+func canCommitFullResponse(rangeHeader string, statusCode int, contentRange string) bool {
+	if statusCode == http.StatusOK {
+		return rangeHeader == "" || strings.HasPrefix(rangeHeader, "bytes=0-")
+	}
+	if statusCode == http.StatusPartialContent {
+		start, end, total, ok := parseContentRange(contentRange)
+		return ok && start == 0 && end+1 == total && total >= MinValidAudioFileSize
+	}
+	return false
+}
+
+// isCompleteAudioStream verifies that all bytes of the full audio track were received before committing to disk cache.
+func isCompleteAudioStream(statusCode int, contentLength, written int64, contentRange string) bool {
+	if written < MinValidAudioFileSize {
+		return false
+	}
+	if statusCode == http.StatusOK {
+		return contentLength <= 0 || written >= contentLength
+	}
+	if statusCode == http.StatusPartialContent {
+		start, end, total, ok := parseContentRange(contentRange)
+		return ok && start == 0 && end+1 == total && written >= total
+	}
+	return false
 }
 
 // DetectImageMimeType sniffs magic bytes from an image buffer to determine the correct image/* MIME type.

@@ -1,6 +1,6 @@
 import { writable, get } from 'svelte/store'
 import type { SearchResultItem, StreamResult, PlayMode } from '../types'
-import { GetStream, RecordPlay, Search, PurgeTrackCache } from '../../../wailsjs/go/main/App'
+import { GetStream, PreloadTrack, RecordPlay, Search, PurgeTrackCache } from '../../../wailsjs/go/main/App'
 import { userDataStore } from './userDataStore'
 import { queueStore, isAutoplayEnabled } from './queueStore'
 import { audioQualityStore, crossfadeDurationStore, showToast } from './settingsStore'
@@ -9,6 +9,7 @@ import { networkStore } from './networkStore'
 
 const STORAGE_VOLUME_KEY = 'dengar_player_volume'
 const STORAGE_MUTED_KEY = 'dengar_player_muted'
+const STORAGE_SESSION_KEY = 'dengar_session_v1'
 
 function loadSavedVolume(): number {
   if (typeof localStorage === 'undefined') return 0.8
@@ -84,11 +85,32 @@ function createPlayerStore() {
     bufferedTime: 0,
   })
 
-  let audio: HTMLAudioElement | null = null
+  let decks: [HTMLAudioElement | null, HTMLAudioElement | null] = [null, null]
+  let activeDeck: 0 | 1 = 0
+  let loadedTrackIds: [string, string] = ['', '']
   let currentRequestId = 0
+  let lastTokenRefresh = 0
   let hasRecordedPlay = false
   let hasRecordedHistory = false
   let recordedTrackId = ''
+  let isCrossfading = false
+  let crossfadeTimer: any = null
+  let standbyReady: { trackId: string; stream: StreamResult; proxiedUrl: string } | null = null
+  let preparingTrackId: string | null = null
+  let preloadedIds = new Set<string>()
+  let sessionRestored = false
+
+  function activeAudio(): HTMLAudioElement | null {
+    return decks[activeDeck]
+  }
+
+  function standbyDeckIndex(): 0 | 1 {
+    return activeDeck === 0 ? 1 : 0
+  }
+
+  function standbyAudio(): HTMLAudioElement | null {
+    return decks[standbyDeckIndex()]
+  }
 
   function getBufferedEnd(a: HTMLAudioElement): number {
     if (!a || !a.buffered || a.buffered.length === 0) return 0
@@ -108,8 +130,9 @@ function createPlayerStore() {
   }
 
   function updateBuffered() {
-    if (!audio) return
-    const bufEnd = getBufferedEnd(audio)
+    const a = activeAudio()
+    if (!a) return
+    const bufEnd = getBufferedEnd(a)
     const s = get({ subscribe })
     if (Math.abs(bufEnd - s.bufferedTime) > 0.25 || (s.duration > 0 && bufEnd >= s.duration && s.bufferedTime < s.duration)) {
       update(st => ({ ...st, bufferedTime: bufEnd }))
@@ -117,72 +140,93 @@ function createPlayerStore() {
   }
 
   function hasHealthyBuffer(): boolean {
-    if (!audio) return false
-    const cur = audio.currentTime || 0
-    const bufEnd = getBufferedEnd(audio)
-    return (bufEnd > cur + 2) || (audio.readyState >= 3)
+    const a = activeAudio()
+    if (!a) return false
+    const s = get({ subscribe })
+    if (!s.currentTrack || loadedTrackIds[activeDeck] !== s.currentTrack.id) return false
+    const cur = a.currentTime || 0
+    const bufEnd = getBufferedEnd(a)
+    return (bufEnd > cur + 2) || (a.readyState >= 3)
   }
 
-  function initAudio() {
-    if (typeof window === 'undefined' || typeof Audio === 'undefined') return
-    if (audio) return
-
-    audio = new Audio()
-    audio.preload = 'auto'
-    audio.volume = initialVolume
-    audio.muted = initialMuted
-
-    // Connect Web Audio Equalizer graph
-    try {
-      equalizerStore.connectAudio(audio)
-    } catch (e) {
-      console.warn('Equalizer connect audio warning:', e)
+  function setDeckGainImmediate(deckIdx: 0 | 1, value: number) {
+    const gainNode = equalizerStore.getDeckGain(deckIdx)
+    const ctx = equalizerStore.getAudioContext()
+    if (gainNode && ctx) {
+      gainNode.gain.cancelScheduledValues(ctx.currentTime)
+      gainNode.gain.setValueAtTime(value, ctx.currentTime)
     }
+  }
 
-    let lastTokenRefresh = 0
-    audio.addEventListener('timeupdate', () => {
-      if (audio) {
-        onTimeUpdate(audio.currentTime, audio.duration)
-        updateBuffered()
+  function detachDeck(deckIdx: 0 | 1) {
+    const el = decks[deckIdx]
+    loadedTrackIds[deckIdx] = ''
+    if (!el) return
+    try {
+      el.pause()
+      el.removeAttribute('src')
+      el.load()
+    } catch { }
+  }
 
-        // For long tracks (>30 mins = 1800s), refresh stream token every 25 minutes
-        const s = get({ subscribe })
-        if (s.duration > 1800 && audio.currentTime - lastTokenRefresh > 1500) {
-          lastTokenRefresh = audio.currentTime
-          checkAndRefreshToken(s.currentTrack, audio.currentTime)
-        }
+  function attachDeckListeners(deckIdx: 0 | 1, el: HTMLAudioElement) {
+    let stallTimer: any = null
+
+    el.addEventListener('timeupdate', () => {
+      if (deckIdx !== activeDeck) return
+      onTimeUpdate(el.currentTime, el.duration)
+      updateBuffered()
+
+      // For long tracks (>30 mins = 1800s), refresh stream token every 25 minutes
+      const s = get({ subscribe })
+      if (s.duration > 1800 && el.currentTime - lastTokenRefresh > 1500) {
+        lastTokenRefresh = el.currentTime
+        checkAndRefreshToken(s.currentTrack, el.currentTime, currentRequestId)
       }
     })
 
-    audio.addEventListener('progress', updateBuffered)
-    audio.addEventListener('loadeddata', updateBuffered)
-    audio.addEventListener('canplaythrough', updateBuffered)
+    el.addEventListener('progress', () => {
+      if (deckIdx === activeDeck) updateBuffered()
+    })
+    el.addEventListener('loadeddata', () => {
+      if (deckIdx === activeDeck) updateBuffered()
+    })
+    el.addEventListener('canplaythrough', () => {
+      if (deckIdx === activeDeck) updateBuffered()
+    })
 
-    audio.addEventListener('durationchange', () => {
-      if (audio && audio.duration && !isNaN(audio.duration) && audio.duration > 0) {
-        update(st => ({ ...st, duration: audio!.duration }))
+    el.addEventListener('durationchange', () => {
+      if (deckIdx !== activeDeck) return
+      if (el.duration && !isNaN(el.duration) && el.duration > 0) {
+        update(st => ({ ...st, duration: el.duration }))
         updateBuffered()
       }
     })
 
-    audio.addEventListener('ended', () => {
+    el.addEventListener('ended', () => {
+      if (deckIdx !== activeDeck) return
       clearLoadWatchdog()
       onTrackEnded()
     })
 
-    audio.addEventListener('error', () => {
+    el.addEventListener('error', () => {
+      if (deckIdx !== activeDeck) return
       clearLoadWatchdog()
-      const err = audio?.error
+      if (!el.getAttribute('src') || !loadedTrackIds[deckIdx]) {
+        return
+      }
+      const err = el.error
       console.warn('Audio media element error:', err ? `code=${err.code}, msg=${err.message}` : 'unknown')
       handleMediaError()
     })
 
-    let stallTimer: any = null
-    audio.addEventListener('stalled', () => {
+    el.addEventListener('stalled', () => {
+      if (deckIdx !== activeDeck) return
       clearTimeout(stallTimer)
       stallTimer = setTimeout(() => {
+        if (deckIdx !== activeDeck) return
         const s = get({ subscribe })
-        if (s.isPlaying && audio && audio.paused === false) {
+        if (s.isPlaying && !el.paused) {
           if (hasHealthyBuffer()) {
             console.log('[Auto-Recovery] Network stalled but buffer is healthy, continuing playback...')
             return
@@ -193,12 +237,14 @@ function createPlayerStore() {
       }, 12000)
     })
 
-    audio.addEventListener('waiting', () => {
+    el.addEventListener('waiting', () => {
+      if (deckIdx !== activeDeck) return
       update(st => ({ ...st, isLoading: true }))
       startLoadWatchdog()
     })
 
-    audio.addEventListener('playing', () => {
+    el.addEventListener('playing', () => {
+      if (deckIdx !== activeDeck) return
       clearTimeout(stallTimer)
       clearLoadWatchdog()
       cancelAutoRetry()
@@ -207,12 +253,14 @@ function createPlayerStore() {
       update(st => ({ ...st, isPlaying: true, isLoading: false, error: null, retryCount: 0 }))
     })
 
-    audio.addEventListener('pause', () => {
+    el.addEventListener('pause', () => {
+      if (deckIdx !== activeDeck || isCrossfading) return
       clearLoadWatchdog()
       update(st => ({ ...st, isPlaying: false }))
     })
 
-    audio.addEventListener('canplay', () => {
+    el.addEventListener('canplay', () => {
+      if (deckIdx !== activeDeck) return
       clearLoadWatchdog()
       equalizerStore.resumeContext()
       updateBuffered()
@@ -220,15 +268,37 @@ function createPlayerStore() {
     })
   }
 
+  function initAudio() {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return
+    if (decks[0] && decks[1]) return
+
+    for (const idx of [0, 1] as const) {
+      const el = new Audio()
+      el.preload = 'auto'
+      el.volume = initialVolume
+      el.muted = initialMuted
+      decks[idx] = el
+      try {
+        equalizerStore.connectDeck(idx, el)
+      } catch (e) {
+        console.warn(`Equalizer connect deck ${idx} warning:`, e)
+      }
+      attachDeckListeners(idx, el)
+    }
+    setDeckGainImmediate(0, 1)
+    setDeckGainImmediate(1, 0)
+  }
+
   let loadWatchdogTimer: any = null
   function startLoadWatchdog() {
     clearTimeout(loadWatchdogTimer)
     loadWatchdogTimer = setTimeout(() => {
       const s = get({ subscribe })
+      const a = activeAudio()
       if (s.isLoading && !s.isPlaying && s.currentTrack) {
         if (hasHealthyBuffer()) {
           console.log('[StallWatchdog] Buffer has playable audio, attempting play instead of rotating...')
-          audio?.play().catch(() => { })
+          a?.play().catch(() => { })
           startLoadWatchdog()
           return
         }
@@ -249,23 +319,39 @@ function createPlayerStore() {
       clearInterval(crossfadeInTimer)
       crossfadeInTimer = null
     }
+    if (crossfadeTimer) {
+      clearTimeout(crossfadeTimer)
+      crossfadeTimer = null
+    }
+    if (isCrossfading) {
+      isCrossfading = false
+      const outIdx = standbyDeckIndex()
+      setDeckGainImmediate(activeDeck, 1)
+      setDeckGainImmediate(outIdx, 0)
+      detachDeck(outIdx)
+    }
   }
 
   function setAudioSourceAndPlay(streamUrl: string, startTime = 0, autoPlay = true, trackId?: string) {
-    if (!audio) return
+    const a = activeAudio()
+    if (!a) return
     cancelCrossfadeIn()
-    const currentTrackId = trackId || get({ subscribe }).currentTrack?.id
+    cancelVolumeFade()
+    setDeckGainImmediate(activeDeck, 1)
+    setDeckGainImmediate(standbyDeckIndex(), 0)
+    const currentTrackId = trackId || get({ subscribe }).currentTrack?.id || ''
     const proxied = equalizerStore.getProxiedStreamUrl(streamUrl, currentTrackId)
-    const currentAttr = audio.getAttribute('src')
-    if (audio.src !== proxied && currentAttr !== proxied) {
-      audio.src = proxied
+    const currentAttr = a.getAttribute('src')
+    loadedTrackIds[activeDeck] = currentTrackId
+    if (a.src !== proxied && currentAttr !== proxied) {
+      a.src = proxied
     }
-    audio.currentTime = startTime
+    a.currentTime = startTime
     applyVolumeToAudio()
     equalizerStore.resumeContext()
     if (autoPlay) {
       startLoadWatchdog()
-      audio.play().then(() => {
+      a.play().then(() => {
         applyCrossfadeIn()
       }).catch(e => {
         // AbortError or NotAllowedError are normal browser lifecycle events when loading new sources
@@ -280,20 +366,24 @@ function createPlayerStore() {
   }
 
   function applyCrossfadeIn() {
-    cancelCrossfadeIn()
+    if (crossfadeInTimer) {
+      clearInterval(crossfadeInTimer)
+      crossfadeInTimer = null
+    }
     const crossfadeSec = get(crossfadeDurationStore)
     const s = get({ subscribe })
+    const a = activeAudio()
     const targetVol = s.isMuted ? 0 : s.volume
-    if (!audio || crossfadeSec <= 0 || targetVol <= 0) {
-      if (audio) {
-        audio.volume = targetVol
-        audio.muted = s.isMuted
+    if (!a || crossfadeSec <= 0 || targetVol <= 0) {
+      if (a) {
+        a.volume = targetVol
+        a.muted = s.isMuted
       }
       return
     }
 
-    audio.volume = 0
-    const durationMs = crossfadeSec * 1000
+    a.volume = 0
+    const durationMs = Math.min(crossfadeSec, 3) * 1000
     const steps = 20
     const stepInterval = Math.max(20, Math.floor(durationMs / steps))
     let currentStep = 0
@@ -301,34 +391,153 @@ function createPlayerStore() {
     crossfadeInTimer = setInterval(() => {
       currentStep++
       const progress = currentStep / steps
-      if (audio) {
-        audio.volume = Math.min(targetVol, targetVol * progress)
+      const curAudio = activeAudio()
+      if (curAudio) {
+        curAudio.volume = Math.min(targetVol, targetVol * progress)
       }
       if (currentStep >= steps) {
-        cancelCrossfadeIn()
-        if (audio) {
-          audio.volume = targetVol
+        if (crossfadeInTimer) {
+          clearInterval(crossfadeInTimer)
+          crossfadeInTimer = null
+        }
+        if (curAudio) {
+          curAudio.volume = targetVol
         }
       }
     }, stepInterval)
   }
 
-  let prefetchedTrackId: string | null = null
+  function triggerAdaptivePreload() {
+    const quality = get(audioQualityStore) || 'saver'
+    const preloadCount = quality === 'high' ? 2 : 1
+    const upcoming = queueStore.peekUpcoming(preloadCount)
+    if (upcoming.length === 0) return
 
-  function checkAndPrefetchNextTrack() {
-    const q = get(queueStore)
-    const nextIdx = q.currentIndex + 1
-    if (nextIdx < q.items.length) {
-      const nextTrack = q.items[nextIdx]
-      if (nextTrack && nextTrack.id !== prefetchedTrackId) {
-        prefetchedTrackId = nextTrack.id
-        const currentQuality = get(audioQualityStore)
-        GetStream(nextTrack.id, false, currentQuality).catch(() => { })
+    if (preloadedIds.size > 50) {
+      preloadedIds.clear()
+    }
+
+    // Adaptive disk cache preload (HQ: 2 tracks, ECO: 1 track)
+    for (const track of upcoming) {
+      if (track?.id && !preloadedIds.has(track.id)) {
+        preloadedIds.add(track.id)
+        PreloadTrack(track.id, quality).catch(() => { })
       }
+    }
+
+    // Prepare immediate next track URL into standby deck metadata for zero-latency crossfade/gapless
+    const nextTrack = upcoming[0]
+    if (nextTrack && standbyReady?.trackId !== nextTrack.id && preparingTrackId !== nextTrack.id) {
+      preparingTrackId = nextTrack.id
+      GetStream(nextTrack.id, false, quality)
+        .then(stream => {
+          const url = stream?.audioUrl || stream?.videoUrl
+          if (url && preparingTrackId === nextTrack.id) {
+            standbyReady = {
+              trackId: nextTrack.id,
+              stream,
+              proxiedUrl: equalizerStore.getProxiedStreamUrl(url, nextTrack.id),
+            }
+            // Pre-buffer into standby audio element if not currently crossfading
+            const sb = standbyAudio()
+            if (sb && !isCrossfading && loadedTrackIds[standbyDeckIndex()] !== nextTrack.id) {
+              setDeckGainImmediate(standbyDeckIndex(), 0)
+              loadedTrackIds[standbyDeckIndex()] = nextTrack.id
+              sb.src = standbyReady.proxiedUrl
+              sb.load()
+            }
+          }
+        })
+        .catch(() => { })
+        .finally(() => {
+          if (preparingTrackId === nextTrack.id) {
+            preparingTrackId = null
+          }
+        })
     }
   }
 
-  // Initialize singleton audio instance in browser environment
+  function swapToPreparedNextTrack(track: SearchResultItem, prepared: { trackId: string; stream: StreamResult; proxiedUrl: string }, crossfadeSec: number) {
+    const outIdx = activeDeck
+    const inIdx = standbyDeckIndex()
+    const outAudio = decks[outIdx]
+    const inAudio = decks[inIdx]
+    if (!inAudio) {
+      playTrack(track, undefined, true)
+      return
+    }
+
+    const s = get({ subscribe })
+    const masterVol = s.isMuted ? 0 : s.volume
+    inAudio.volume = masterVol
+    inAudio.muted = s.isMuted
+    if (inAudio.getAttribute('src') !== prepared.proxiedUrl && inAudio.src !== prepared.proxiedUrl) {
+      inAudio.src = prepared.proxiedUrl
+    }
+    loadedTrackIds[inIdx] = track.id
+    inAudio.currentTime = 0
+
+    const inGain = equalizerStore.getDeckGain(inIdx)
+    const outGain = equalizerStore.getDeckGain(outIdx)
+    const ctx = equalizerStore.getAudioContext()
+
+    const useCrossfade = crossfadeSec > 0 && outAudio && !outAudio.paused
+    if (useCrossfade && inGain && outGain && ctx) {
+      isCrossfading = true
+      const now = ctx.currentTime
+      outGain.gain.cancelScheduledValues(now)
+      outGain.gain.setValueAtTime(outGain.gain.value || 1, now)
+      outGain.gain.linearRampToValueAtTime(0, now + crossfadeSec)
+
+      inGain.gain.cancelScheduledValues(now)
+      inGain.gain.setValueAtTime(0, now)
+      inGain.gain.linearRampToValueAtTime(1, now + crossfadeSec)
+    } else {
+      setDeckGainImmediate(inIdx, 1)
+      setDeckGainImmediate(outIdx, 0)
+    }
+
+    // Flip active deck immediately so UI reflects the incoming track cleanly
+    activeDeck = inIdx
+    standbyReady = null
+    lastTokenRefresh = 0
+    hasRecordedPlay = false
+    hasRecordedHistory = false
+    recordedTrackId = track.id
+
+    update(st => ({
+      ...st,
+      currentTrack: track,
+      streamResult: prepared.stream,
+      duration: prepared.stream.duration || track.duration || 0,
+      currentTime: 0,
+      bufferedTime: 0,
+      isPlaying: true,
+      isLoading: false,
+      error: null,
+      retryCount: 0,
+    }))
+
+    equalizerStore.resumeContext()
+    inAudio.play().catch(e => {
+      if (e && (e.name === 'AbortError' || e.name === 'NotAllowedError')) return
+      console.warn('Dual-deck standby play failed, falling back to full resolve:', e)
+      isCrossfading = false
+      playTrack(track, undefined, true)
+    })
+
+    if (useCrossfade) {
+      clearTimeout(crossfadeTimer)
+      crossfadeTimer = setTimeout(() => {
+        isCrossfading = false
+        detachDeck(outIdx)
+      }, crossfadeSec * 1000 + 80)
+    } else {
+      detachDeck(outIdx)
+    }
+  }
+
+  // Initialize singleton dual-deck audio instances in browser environment
   initAudio()
 
   // Auto-recovery when device reconnects to internet
@@ -341,14 +550,17 @@ function createPlayerStore() {
   })
 
   function applyVolumeToAudio() {
-    if (!audio) return
     const s = get({ subscribe })
-    audio.volume = s.volume
-    audio.muted = s.isMuted
+    for (const el of decks) {
+      if (el) {
+        el.volume = s.volume
+        el.muted = s.isMuted
+      }
+    }
   }
 
   function bindAudio(_audio: HTMLAudioElement | null) {
-    // Deprecated: Audio lifecycle is managed directly by playerStore singleton
+    // Deprecated: Audio lifecycle is managed directly by playerStore dual-deck singleton
   }
 
   function bindVideo(_video: HTMLVideoElement | null) {
@@ -356,11 +568,19 @@ function createPlayerStore() {
   }
 
   function bindMedia(_audio: HTMLAudioElement | null, _video: HTMLVideoElement | null) {
-    // Deprecated: Audio lifecycle is managed directly by playerStore singleton
+    // Deprecated: Audio lifecycle is managed directly by playerStore dual-deck singleton
   }
 
   function getActiveMedia(): HTMLMediaElement | null {
-    return audio
+    return activeAudio()
+  }
+
+  function getExactCurrentTime(): number {
+    const a = activeAudio()
+    if (a && !isNaN(a.currentTime)) {
+      return a.currentTime
+    }
+    return get({ subscribe }).currentTime
   }
 
   async function playTrack(track: SearchResultItem, modeOverride?: PlayMode, forceRestart = false) {
@@ -371,34 +591,51 @@ function createPlayerStore() {
     const isOnline = get(networkStore).isOnline
 
     // Replay check for the exact same track (repeat-one or re-clicking current song)
-    if (!forceRestart && s.currentTrack?.id === track.id && s.streamResult) {
-      if (audio) {
-        audio.currentTime = 0
-        audio.play().catch(e => {
-          console.warn('Replay error:', e)
-          handleMediaError()
-        })
-      }
+    const a = activeAudio()
+    if (!forceRestart && s.currentTrack?.id === track.id && s.streamResult && loadedTrackIds[activeDeck] === track.id && a) {
+      const alreadyReady = a.readyState >= 3
       update(st => ({
         ...st,
         currentTime: 0,
-        bufferedTime: 0,
-        isLoading: true,
-        isPlaying: false,
+        isLoading: !alreadyReady,
         error: null,
         mode: activeMode,
       }))
+      a.currentTime = 0
+      a.play().then(() => {
+        update(st => ({ ...st, isPlaying: true, isLoading: false, error: null }))
+      }).catch(e => {
+        if (e && (e.name === 'AbortError' || e.name === 'NotAllowedError')) return
+        console.warn('Replay error:', e)
+        handleMediaError()
+      })
       return
     }
 
     cancelAutoRetry()
+    cancelCrossfadeIn()
+    cancelVolumeFade()
+    clearLoadWatchdog()
+
+    standbyReady = null
+    preparingTrackId = null
+    detachDeck(0)
+    detachDeck(1)
+    setDeckGainImmediate(activeDeck, 1)
+    setDeckGainImmediate(standbyDeckIndex(), 0)
+
     const requestId = ++currentRequestId
+    lastTokenRefresh = 0
     hasRecordedPlay = false
     hasRecordedHistory = false
     recordedTrackId = track.id
     update(st => ({
       ...st,
       currentTrack: track,
+      streamResult: null,
+      isPlaying: false,
+      currentTime: 0,
+      duration: track.duration || 0,
       isLoading: true,
       error: null,
       mode: activeMode,
@@ -447,7 +684,7 @@ function createPlayerStore() {
         error: null,
       }))
 
-      if (audio) {
+      if (activeAudio()) {
         setAudioSourceAndPlay(streamUrl, 0, true, track.id)
       }
     } catch (e: any) {
@@ -515,7 +752,7 @@ function createPlayerStore() {
       } else if (action === 'skip') {
         if (hasHealthyBuffer()) {
           console.log('[Auto-Recovery] Preserving healthy buffer, continuing playback instead of skipping')
-          audio?.play().catch(() => { })
+          activeAudio()?.play().catch(() => { })
           return
         }
         showToast('Lagu tidak tersedia di server, memutar lagu berikutnya...')
@@ -528,6 +765,8 @@ function createPlayerStore() {
     const s = get({ subscribe })
     if (!s.currentTrack) return
 
+    const targetTrack = s.currentTrack
+    const requestId = ++currentRequestId
     const nextRetry = s.retryCount + 1
     const savedTime = s.currentTime
 
@@ -541,24 +780,30 @@ function createPlayerStore() {
 
     try {
       const currentQuality = get(audioQualityStore) || 'saver'
-      console.log(`[Auto-Recovery] Rotating instance for track ${s.currentTrack.id} (attempt ${nextRetry}/3)...`)
-      const freshStream = await GetStream(s.currentTrack.id, true, currentQuality)
+      console.log(`[Auto-Recovery] Rotating instance for track ${targetTrack.id} (attempt ${nextRetry}/3)...`)
+      const freshStream = await GetStream(targetTrack.id, true, currentQuality)
+      if (requestId !== currentRequestId || get({ subscribe }).currentTrack?.id !== targetTrack.id) {
+        return
+      }
       const streamUrl = freshStream.audioUrl || freshStream.videoUrl
       if (!streamUrl) throw new Error('Tidak ada stream audio yang valid')
 
       update(st => ({
         ...st,
         streamResult: freshStream,
-        duration: freshStream.duration || s.currentTrack?.duration || 0,
+        duration: freshStream.duration || targetTrack.duration || 0,
         isLoading: true,
         isPlaying: false,
         error: null,
       }))
 
-      if (audio) {
-        setAudioSourceAndPlay(streamUrl, savedTime, true, s.currentTrack.id)
+      if (activeAudio()) {
+        setAudioSourceAndPlay(streamUrl, savedTime, true, targetTrack.id)
       }
     } catch (err: any) {
+      if (requestId !== currentRequestId || get({ subscribe }).currentTrack?.id !== targetTrack.id) {
+        return
+      }
       console.error('[Auto-Recovery] Retry failed:', err)
       if (nextRetry >= 3) {
         console.warn('[Auto-Recovery] Max retries reached, scheduling auto-skip...')
@@ -576,13 +821,14 @@ function createPlayerStore() {
     // If buffer still has playable audio, suppress error and continue playing
     if (hasHealthyBuffer()) {
       console.log('[Auto-Recovery] Error event suppressed because buffer has playable audio')
-      audio?.play().catch(() => { })
+      activeAudio()?.play().catch(() => { })
       return
     }
 
     // Only purge disk cache if audio genuinely suffered a decoding error (corrupt file data)
-    if (s.currentTrack && audio?.error) {
-      const code = audio.error.code
+    const curAudio = activeAudio()
+    if (s.currentTrack && curAudio?.error) {
+      const code = curAudio.error.code
       if (code === 3 /* MEDIA_ERR_DECODE */) {
         console.warn(`[Auto-Recovery] Decoding error (${code}) on ${s.currentTrack.id}, purging corrupt cache`)
         PurgeTrackCache(s.currentTrack.id).catch(() => { })
@@ -620,7 +866,9 @@ function createPlayerStore() {
     cancelAutoRetry()
     const s = get({ subscribe })
     if (!s.currentTrack) return
-    console.log(`[Manual-Retry] User requested new streaming source for: ${s.currentTrack.title}`)
+    const targetTrack = s.currentTrack
+    const requestId = ++currentRequestId
+    console.log(`[Manual-Retry] User requested new streaming source for: ${targetTrack.title}`)
     update(st => ({
       ...st,
       retryCount: 0,
@@ -630,23 +878,29 @@ function createPlayerStore() {
     }))
     try {
       const currentQuality = get(audioQualityStore) || 'saver'
-      const freshStream = await GetStream(s.currentTrack.id, true, currentQuality)
+      const freshStream = await GetStream(targetTrack.id, true, currentQuality)
+      if (requestId !== currentRequestId || get({ subscribe }).currentTrack?.id !== targetTrack.id) {
+        return
+      }
       const streamUrl = freshStream.audioUrl || freshStream.videoUrl
       if (!streamUrl) throw new Error('Tidak ada stream audio yang valid')
 
       update(st => ({
         ...st,
         streamResult: freshStream,
-        duration: freshStream.duration || s.currentTrack?.duration || 0,
+        duration: freshStream.duration || targetTrack.duration || 0,
         isLoading: true,
         isPlaying: false,
         error: null,
       }))
 
-      if (audio) {
-        setAudioSourceAndPlay(streamUrl, s.currentTime || 0, true)
+      if (activeAudio()) {
+        setAudioSourceAndPlay(streamUrl, s.currentTime || 0, true, targetTrack.id)
       }
     } catch (err: any) {
+      if (requestId !== currentRequestId || get({ subscribe }).currentTrack?.id !== targetTrack.id) {
+        return
+      }
       console.error('Manual retry failed:', err)
       scheduleAutoRetry('skip', 3)
     }
@@ -657,26 +911,53 @@ function createPlayerStore() {
     update(st => ({ ...st, error: null }))
   }
 
-  async function checkAndRefreshToken(track: SearchResultItem | null, currentTime: number) {
+  async function checkAndRefreshToken(track: SearchResultItem | null, currentTime: number, reqId: number) {
     if (!track) return
     try {
       console.log(`[TokenRenewal] Refreshing streaming token for long track (${Math.round(currentTime / 60)}m)...`)
       const currentQuality = get(audioQualityStore) || 'saver'
       const fresh = await GetStream(track.id, false, currentQuality)
+      if (reqId !== currentRequestId || get({ subscribe }).currentTrack?.id !== track.id) {
+        return
+      }
       const streamUrl = fresh.audioUrl || fresh.videoUrl
-      if (streamUrl && audio) {
+      const curAudio = activeAudio()
+      if (streamUrl && curAudio) {
         const proxied = equalizerStore.getProxiedStreamUrl(streamUrl, track.id)
-        if (audio.src !== proxied) {
-          const wasPaused = audio.paused
-          audio.src = proxied
-          audio.currentTime = currentTime
+        if (curAudio.src !== proxied) {
+          const wasPaused = curAudio.paused
+          const latestTime = curAudio.currentTime || currentTime
+          loadedTrackIds[activeDeck] = track.id
+          curAudio.src = proxied
+          curAudio.currentTime = latestTime
           if (!wasPaused) {
-            audio.play().catch(console.warn)
+            curAudio.play().catch(console.warn)
           }
         }
       }
     } catch (e) {
       console.warn('[TokenRenewal] Failed to refresh token in background:', e)
+    }
+  }
+
+  function play() {
+    const s = get({ subscribe })
+    if (!s.currentTrack) {
+      togglePlay()
+      return
+    }
+    initAudio()
+    if (loadedTrackIds[activeDeck] !== s.currentTrack.id) {
+      playTrack(s.currentTrack, undefined, true)
+      return
+    }
+    const a = activeAudio()
+    if (!a) return
+    if (a.paused) {
+      equalizerStore.resumeContext()
+      a.play().then(() => {
+        update(st => ({ ...st, isPlaying: true }))
+      }).catch(console.error)
     }
   }
 
@@ -696,23 +977,30 @@ function createPlayerStore() {
     }
 
     initAudio()
-    if (!audio) return
+    // After session restore, the track is displayed at 00:00 paused without a loaded stream yet
+    if (loadedTrackIds[activeDeck] !== s.currentTrack.id) {
+      playTrack(s.currentTrack, undefined, true)
+      return
+    }
+    const a = activeAudio()
+    if (!a) return
 
-    if (audio.paused) {
+    if (a.paused) {
       equalizerStore.resumeContext()
-      audio.play().then(() => {
+      a.play().then(() => {
         update(st => ({ ...st, isPlaying: true }))
       }).catch(console.error)
     } else {
-      audio.pause()
+      a.pause()
       update(st => ({ ...st, isPlaying: false }))
     }
   }
 
   function pause() {
     initAudio()
-    if (audio && !audio.paused) {
-      audio.pause()
+    const a = activeAudio()
+    if (a && !a.paused) {
+      a.pause()
       update(st => ({ ...st, isPlaying: false }))
     }
   }
@@ -724,11 +1012,12 @@ function createPlayerStore() {
       clearInterval(activeFadeInterval)
       activeFadeInterval = null
     }
-    if (!audio) {
+    const a = activeAudio()
+    if (!a) {
       if (onComplete) onComplete()
       return
     }
-    const startVol = audio.volume
+    const startVol = a.volume
     const steps = 25
     const stepInterval = Math.max(20, Math.floor(durationMs / steps))
     let currentStep = 0
@@ -737,15 +1026,17 @@ function createPlayerStore() {
       currentStep++
       const progress = currentStep / steps
       const newVol = Math.max(0, startVol * (1 - progress))
-      if (audio) {
-        audio.volume = newVol
+      const cur = activeAudio()
+      if (cur) {
+        cur.volume = newVol
       }
       if (currentStep >= steps) {
         clearInterval(activeFadeInterval)
         activeFadeInterval = null
         if (onComplete) onComplete()
-        if (audio) {
-          audio.volume = startVol
+        const restoreAudio = activeAudio()
+        if (restoreAudio) {
+          restoreAudio.volume = startVol
         }
       }
     }, stepInterval)
@@ -755,9 +1046,7 @@ function createPlayerStore() {
     if (activeFadeInterval) {
       clearInterval(activeFadeInterval)
       activeFadeInterval = null
-      if (audio) {
-        audio.volume = lastNonZeroVolume
-      }
+      applyVolumeToAudio()
     }
   }
 
@@ -765,9 +1054,10 @@ function createPlayerStore() {
     const s = get({ subscribe })
     if (!s.currentTrack) return
     initAudio()
-    if (audio) {
+    const a = activeAudio()
+    if (a && loadedTrackIds[activeDeck] === s.currentTrack.id) {
       try {
-        audio.currentTime = time
+        a.currentTime = time
       } catch (e) {
         console.warn('Seek error:', e)
       }
@@ -777,6 +1067,8 @@ function createPlayerStore() {
 
   function setVolume(v: number) {
     initAudio()
+    cancelCrossfadeIn()
+    cancelVolumeFade()
     const vol = Math.max(0, Math.min(1, Math.round(v * 100) / 100))
     const isMuted = vol === 0
     if (vol > 0) {
@@ -786,10 +1078,7 @@ function createPlayerStore() {
       saveVolumeState(vol, isMuted)
       return { ...st, volume: vol, isMuted }
     })
-    if (audio) {
-      audio.volume = vol
-      audio.muted = isMuted
-    }
+    applyVolumeToAudio()
   }
 
   function adjustVolume(delta: number) {
@@ -804,6 +1093,8 @@ function createPlayerStore() {
 
   function toggleMute() {
     initAudio()
+    cancelCrossfadeIn()
+    cancelVolumeFade()
     update(st => {
       const nextMuted = !st.isMuted
       let nextVol = st.volume
@@ -811,9 +1102,11 @@ function createPlayerStore() {
         nextVol = lastNonZeroVolume > 0 ? lastNonZeroVolume : 0.5
       }
       saveVolumeState(nextVol, nextMuted)
-      if (audio) {
-        audio.muted = nextMuted
-        audio.volume = nextVol
+      for (const el of decks) {
+        if (el) {
+          el.muted = nextMuted
+          el.volume = nextVol
+        }
       }
       return { ...st, isMuted: nextMuted, volume: nextVol }
     })
@@ -840,9 +1133,28 @@ function createPlayerStore() {
       }
     }
 
-    // Zero-latency pre-fetch: when <= 15s remaining, resolve next track's stream into disk cache
-    if (duration > 20 && duration - currentTime <= 15) {
-      checkAndPrefetchNextTrack()
+    // Adaptive disk cache preload + standby stream preparation when <= 18s remaining
+    if (duration > 20 && duration - currentTime <= 18) {
+      triggerAdaptivePreload()
+    }
+
+    // True overlap Dual-Deck crossfade when nearing track end
+    const crossfadeSec = get(crossfadeDurationStore)
+    const q = get(queueStore)
+    if (
+      crossfadeSec > 0 &&
+      !isCrossfading &&
+      q.repeatMode !== 'one' &&
+      duration > crossfadeSec + 4 &&
+      duration - currentTime <= crossfadeSec &&
+      standbyReady
+    ) {
+      const prepared = standbyReady
+      const nextTrack = queueStore.next(false)
+      if (nextTrack && nextTrack.id === prepared.trackId) {
+        swapToPreparedNextTrack(nextTrack, prepared, crossfadeSec)
+        return
+      }
     }
 
     update(st => ({
@@ -879,7 +1191,11 @@ function createPlayerStore() {
 
     const nextTrack = queueStore.next(false)
     if (nextTrack) {
-      playTrack(nextTrack, undefined, true)
+      if (standbyReady && standbyReady.trackId === nextTrack.id) {
+        swapToPreparedNextTrack(nextTrack, standbyReady, 0)
+      } else {
+        playTrack(nextTrack, undefined, true)
+      }
     } else {
       if (get(isAutoplayEnabled) && s.currentTrack) {
         triggerAutoplayNext(s.currentTrack)
@@ -948,21 +1264,31 @@ function createPlayerStore() {
   audioQualityStore.subscribe(async (newQuality) => {
     if (newQuality === activeQuality) return
     activeQuality = newQuality
+    standbyReady = null
+    preparingTrackId = null
 
     const s = get({ subscribe })
-    if (s.currentTrack && audio && s.streamResult) {
-      console.log(`[AudioQuality] Hot-swapping stream quality to "${newQuality}" for track ${s.currentTrack.id}...`)
-      const savedTime = audio.currentTime
-      const wasPlaying = !audio.paused
+    const a = activeAudio()
+    if (s.currentTrack && a && s.streamResult && loadedTrackIds[activeDeck] === s.currentTrack.id) {
+      const targetTrackId = s.currentTrack.id
+      const reqId = currentRequestId
+      console.log(`[AudioQuality] Hot-swapping stream quality to "${newQuality}" for track ${targetTrackId}...`)
+      const savedTime = a.currentTime
+      const wasPlaying = !a.paused
       try {
-        const freshStream = await GetStream(s.currentTrack.id, true, newQuality)
+        const freshStream = await GetStream(targetTrackId, true, newQuality)
+        if (reqId !== currentRequestId || get({ subscribe }).currentTrack?.id !== targetTrackId) {
+          return
+        }
         const streamUrl = freshStream.audioUrl || freshStream.videoUrl
-        if (streamUrl && audio) {
-          const proxied = equalizerStore.getProxiedStreamUrl(streamUrl, s.currentTrack.id)
-          audio.src = proxied
-          audio.currentTime = savedTime
+        const curAudio = activeAudio()
+        if (streamUrl && curAudio) {
+          const proxied = equalizerStore.getProxiedStreamUrl(streamUrl, targetTrackId)
+          loadedTrackIds[activeDeck] = targetTrackId
+          curAudio.src = proxied
+          curAudio.currentTime = curAudio.currentTime || savedTime
           if (wasPlaying) {
-            audio.play().catch(e => console.warn('Hot-swap playback resume error:', e))
+            curAudio.play().catch(e => console.warn('Hot-swap playback resume error:', e))
           }
           update(st => ({
             ...st,
@@ -975,12 +1301,77 @@ function createPlayerStore() {
     }
   })
 
+  // Session Persistence: save queue + last track at 00:00 (debounced 400ms)
+  let sessionSaveTimer: any = null
+  function scheduleSessionSave() {
+    if (typeof localStorage === 'undefined' || !sessionRestored) return
+    clearTimeout(sessionSaveTimer)
+    sessionSaveTimer = setTimeout(() => {
+      try {
+        const p = get({ subscribe })
+        const q = get(queueStore)
+        const payload = {
+          currentTrack: p.currentTrack,
+          items: q.items.slice(0, 200),
+          currentIndex: q.currentIndex,
+          repeatMode: q.repeatMode,
+          isShuffle: q.isShuffle,
+        }
+        localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(payload))
+      } catch (e) {
+        console.warn('Failed to persist session:', e)
+      }
+    }, 400)
+  }
+
+  subscribe(() => scheduleSessionSave())
+  queueStore.subscribe(() => scheduleSessionSave())
+
+  function restoreSession() {
+    if (sessionRestored) return
+    sessionRestored = true
+    if (typeof localStorage === 'undefined') return
+    try {
+      const raw = localStorage.getItem(STORAGE_SESSION_KEY)
+      if (!raw) return
+      const parsed = JSON.parse(raw)
+      if (!parsed || typeof parsed !== 'object') return
+
+      if (Array.isArray(parsed.items)) {
+        queueStore.restoreState({
+          items: parsed.items,
+          currentIndex: typeof parsed.currentIndex === 'number' ? parsed.currentIndex : 0,
+          repeatMode: parsed.repeatMode || 'off',
+          isShuffle: Boolean(parsed.isShuffle),
+        })
+      }
+
+      if (parsed.currentTrack && parsed.currentTrack.id) {
+        const track = parsed.currentTrack as SearchResultItem
+        update(st => ({
+          ...st,
+          currentTrack: track,
+          streamResult: null,
+          currentTime: 0,
+          duration: track.duration || 0,
+          isPlaying: false,
+          isLoading: false,
+          error: null,
+          bufferedTime: 0,
+        }))
+      }
+    } catch (e) {
+      console.warn('Failed to restore playback session:', e)
+    }
+  }
+
   return {
     subscribe,
     bindMedia,
     bindAudio,
     bindVideo,
     playTrack,
+    play,
     togglePlay,
     pause,
     fadeVolumeToZero,
@@ -998,6 +1389,8 @@ function createPlayerStore() {
     clearError,
     playNext,
     playPrev,
+    getExactCurrentTime,
+    restoreSession,
   }
 }
 

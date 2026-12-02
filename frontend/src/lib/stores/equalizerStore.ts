@@ -81,10 +81,12 @@ function createEqualizerStore() {
   })
 
   let audioCtx: AudioContext | null = null
-  let sourceNode: MediaElementAudioSourceNode | null = null
+  let sourceNodes: [MediaElementAudioSourceNode | null, MediaElementAudioSourceNode | null] = [null, null]
+  let deckGains: [GainNode | null, GainNode | null] = [null, null]
   let filterNodes: BiquadFilterNode[] = []
   let compressorNode: DynamicsCompressorNode | null = null
-  let isConnected = false
+  let analyserNode: AnalyserNode | null = null
+  let sharedChainReady = false
 
   function applyFiltersToNodes() {
     if (!filterNodes.length) return
@@ -98,26 +100,19 @@ function createEqualizerStore() {
     })
   }
 
-  function connectAudio(audioElement: HTMLAudioElement) {
-    if (typeof window === 'undefined') return
-    if (isConnected || !audioElement) return
+  function ensureSharedGraph(): boolean {
+    if (typeof window === 'undefined') return false
+    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext
+    if (!AudioContextClass) {
+      update(st => ({ ...st, isSupported: false }))
+      return false
+    }
 
-    try {
-      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext
-      if (!AudioContextClass) {
-        update(st => ({ ...st, isSupported: false }))
-        return
-      }
+    if (!audioCtx) {
+      audioCtx = new AudioContextClass()
+    }
 
-      if (!audioCtx) {
-        audioCtx = new AudioContextClass()
-      }
-
-      if (!sourceNode) {
-        audioElement.crossOrigin = 'anonymous'
-        sourceNode = audioCtx.createMediaElementSource(audioElement)
-      }
-
+    if (!sharedChainReady) {
       filterNodes = EQ_BANDS.map(band => {
         const filter = audioCtx!.createBiquadFilter()
         filter.type = band.type
@@ -127,28 +122,76 @@ function createEqualizerStore() {
         return filter
       })
 
-      compressorNode = audioCtx!.createDynamicsCompressor()
+      compressorNode = audioCtx.createDynamicsCompressor()
       compressorNode.threshold.value = -24
       compressorNode.knee.value = 30
       compressorNode.ratio.value = get(loudnessNormalizationStore) ? 12 : 1
       compressorNode.attack.value = 0.003
       compressorNode.release.value = 0.25
 
-      // Chain: source -> filter0 -> ... -> filter4 -> compressor -> destination
-      let current: AudioNode = sourceNode
-      for (const filter of filterNodes) {
-        current.connect(filter)
-        current = filter
-      }
-      current.connect(compressorNode)
-      compressorNode.connect(audioCtx.destination)
+      analyserNode = audioCtx.createAnalyser()
+      analyserNode.fftSize = 128
+      analyserNode.smoothingTimeConstant = 0.82
 
-      isConnected = true
+      // Shared tail: filter0 -> ... -> filter4 -> compressor -> analyser -> destination
+      for (let i = 0; i < filterNodes.length - 1; i++) {
+        filterNodes[i].connect(filterNodes[i + 1])
+      }
+      filterNodes[filterNodes.length - 1].connect(compressorNode)
+      compressorNode.connect(analyserNode)
+      analyserNode.connect(audioCtx.destination)
+
+      sharedChainReady = true
       applyFiltersToNodes()
-    } catch (e) {
-      console.warn('Web Audio API Equalizer initialization warning:', e)
-      // Normal fallback playback continues unaffected
     }
+
+    return true
+  }
+
+  function connectDeck(deckIndex: 0 | 1, audioElement: HTMLAudioElement): GainNode | null {
+    if (typeof window === 'undefined' || !audioElement) return null
+    if (deckGains[deckIndex] && sourceNodes[deckIndex]) {
+      return deckGains[deckIndex]
+    }
+
+    try {
+      if (!ensureSharedGraph() || !audioCtx || !filterNodes.length) {
+        return null
+      }
+
+      audioElement.crossOrigin = 'anonymous'
+      if (!sourceNodes[deckIndex]) {
+        sourceNodes[deckIndex] = audioCtx.createMediaElementSource(audioElement)
+      }
+      if (!deckGains[deckIndex]) {
+        const g = audioCtx.createGain()
+        g.gain.value = deckIndex === 0 ? 1 : 0
+        deckGains[deckIndex] = g
+      }
+
+      sourceNodes[deckIndex]!.connect(deckGains[deckIndex]!)
+      deckGains[deckIndex]!.connect(filterNodes[0])
+      return deckGains[deckIndex]
+    } catch (e) {
+      console.warn(`Web Audio API Equalizer deck ${deckIndex} warning:`, e)
+      return null
+    }
+  }
+
+  function connectAudio(audioElement: HTMLAudioElement) {
+    connectDeck(0, audioElement)
+  }
+
+  function getDeckGain(deckIndex: 0 | 1): GainNode | null {
+    return deckGains[deckIndex]
+  }
+
+  function getAudioContext(): AudioContext | null {
+    return audioCtx
+  }
+
+  function getAnalyser(): AnalyserNode | null {
+    return analyserNode
   }
 
   function resumeContext() {
@@ -211,6 +254,10 @@ function createEqualizerStore() {
   return {
     subscribe,
     connectAudio,
+    connectDeck,
+    getDeckGain,
+    getAudioContext,
+    getAnalyser,
     resumeContext,
     setEnabled,
     setPreset,

@@ -1,18 +1,21 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
   import { playerStore } from '../stores/playerStore'
   import { queueStore } from '../stores/queueStore'
   import { userDataStore } from '../stores/userDataStore'
-  import { showToast, isSidebarCollapsed, enterMiniPlayer, audioQualityStore } from '../stores/settingsStore'
+  import {
+    showToast,
+    enterMiniPlayer,
+    toggleNowPlaying,
+    isNowPlayingOpen,
+    toggleEqualizer,
+  } from '../stores/settingsStore'
   import { t } from '../stores/i18nStore'
   import { equalizerStore } from '../stores/equalizerStore'
-  import EqualizerDrawer from './EqualizerDrawer.svelte'
   import { openSleepTimerModal, sleepTimerRemaining } from '../stores/sleepTimerStore'
-  import { handleCoverError } from '../stores/offlineStore'
-
-  let isEqualizerOpen = false
+  import { offlineStore, handleCoverError } from '../stores/offlineStore'
 
   $: currentTrack = $playerStore.currentTrack
-  $: stream = $playerStore.streamResult
   $: isPlaying = $playerStore.isPlaying
   $: currentTime = $playerStore.currentTime
   $: duration = $playerStore.duration
@@ -20,12 +23,70 @@
   $: isMuted = $playerStore.isMuted
   $: isLoading = $playerStore.isLoading
   $: isFav = currentTrack ? $userDataStore.favorites.some(f => f.id === currentTrack?.id) : false
+  $: isTrackOffline = currentTrack ? $offlineStore.trackIds.has(currentTrack.id) : false
 
   $: repeatMode = $queueStore.repeatMode
   $: isShuffle = $queueStore.isShuffle
 
+  // 60fps smooth scrubber interpolation while playing
+  let smoothTime = 0
+  let isSeeking = false
+  let scrubRafId: number | null = null
+
+  function startScrubLoop() {
+    if (scrubRafId !== null) return
+    const tickScrub = () => {
+      if (!isPlaying || $isNowPlayingOpen || document.hidden) {
+        scrubRafId = null
+        return
+      }
+      if (!isSeeking) {
+        smoothTime = playerStore.getExactCurrentTime()
+      }
+      scrubRafId = requestAnimationFrame(tickScrub)
+    }
+    scrubRafId = requestAnimationFrame(tickScrub)
+  }
+
+  function stopScrubLoop() {
+    if (scrubRafId !== null) {
+      cancelAnimationFrame(scrubRafId)
+      scrubRafId = null
+    }
+  }
+
+  $: if (!isSeeking && (!isPlaying || $isNowPlayingOpen)) {
+    smoothTime = currentTime
+  }
+
+  $: if (isPlaying && !$isNowPlayingOpen && typeof document !== 'undefined' && !document.hidden) {
+    startScrubLoop()
+  } else {
+    stopScrubLoop()
+  }
+
+  function handleVisibilityChange() {
+    if (document.hidden) {
+      stopScrubLoop()
+    } else if (isPlaying && !$isNowPlayingOpen) {
+      startScrubLoop()
+    }
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+  }
+
+  onDestroy(() => {
+    stopScrubLoop()
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  })
+
+  $: displayTime = isSeeking ? smoothTime : (isPlaying && !$isNowPlayingOpen ? smoothTime : currentTime)
   $: bufferedPercent = duration > 0 ? Math.min(100, Math.max(0, (($playerStore.bufferedTime || 0) / duration) * 100)) : 0
-  $: progressPercent = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0
+  $: progressPercent = duration > 0 ? Math.min(100, Math.max(0, (displayTime / duration) * 100)) : 0
   $: volumePercent = isMuted ? 0 : Math.round(volume * 100)
 
   function handleVolumeWheel(e: WheelEvent) {
@@ -35,8 +96,14 @@
   }
 
   function handleSeek(e: Event) {
+    isSeeking = true
     const val = parseFloat((e.target as HTMLInputElement).value)
+    smoothTime = val
     playerStore.seek(val)
+  }
+
+  function handleSeekCommit() {
+    isSeeking = false
   }
 
   function handleVolumeChange(e: Event) {
@@ -74,10 +141,13 @@
   }
 </script>
 
-<!-- Floating Modern Glassmorphic Island Player -->
-<footer class="fixed bottom-3 sm:bottom-4 left-3 right-3 {$isSidebarCollapsed ? 'md:left-[88px] md:right-6' : 'md:left-[248px] xl:left-[264px] md:right-6'} z-30 pointer-events-none select-none playerbar-animated flex flex-col gap-2">
+<!-- Docked Native Desktop Player Bar -->
+<footer
+  class="shrink-0 relative z-30 bg-surface border-t border-white/[0.08] select-none px-4 sm:px-5 h-[84px] flex items-center justify-between gap-3 sm:gap-4"
+  on:wheel={handleVolumeWheel}
+>
   {#if $playerStore.error}
-    <div class="pointer-events-auto flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-crimson-950/95 border border-crimson-500/50 backdrop-blur-md shadow-lg shadow-crimson-950/60 text-xs text-white">
+    <div class="absolute bottom-full left-4 right-4 mb-2 z-40 flex items-center justify-between gap-3 px-3.5 py-2 rounded-lg bg-surface-elevated border border-crimson-500/40 shadow-xl text-xs text-white">
       <div class="flex items-center gap-2 min-w-0">
         {#if $playerStore.autoRetryAction === 'retry'}
           <svg class="w-4 h-4 text-amber-400 animate-spin shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
@@ -169,50 +239,64 @@
     </div>
   {/if}
 
-  <div
-    class="pointer-events-auto floating-island rounded-2xl border border-white/[0.12] shadow-island-glow px-3 sm:px-4 py-2 sm:py-3 flex items-center justify-between gap-2 sm:gap-4 transition-all duration-300 relative overflow-hidden"
-    on:wheel={handleVolumeWheel}
-  >
-    {#if currentTrack?.thumbnailUrl}
-      <div
-        class="absolute -inset-6 bg-cover bg-center filter blur-3xl opacity-20 pointer-events-none transition-all duration-700 -z-10"
-        style="background-image: url('{currentTrack.thumbnailUrl}')"
-      ></div>
-    {/if}
-    
-    <!-- Sisi Kiri: Album art melengkung, interaktif favorit, detail lagu & HQ stream info -->
-    <div class="flex items-center gap-2.5 sm:gap-3.5 min-w-0 max-w-[130px] sm:max-w-[220px] md:max-w-[280px] shrink-0">
-      <div class="relative w-10 h-10 sm:w-12 sm:h-12 rounded-xl overflow-hidden shadow-md shadow-black/80 border border-white/10 shrink-0 bg-surface-highlight flex items-center justify-center">
+    <!-- Sisi Kiri: Sampul lagu, judul, artis & favorit -->
+    <div class="flex items-center gap-3 min-w-0 w-[220px] sm:w-[260px] md:w-[290px] shrink-0">
+      <button
+        type="button"
+        disabled={!currentTrack}
+        class="group relative w-12 h-12 rounded-md overflow-hidden shrink-0 bg-surface-elevated flex items-center justify-center p-0 {currentTrack ? 'cursor-pointer' : 'cursor-default'}"
+        on:click={() => currentTrack && toggleNowPlaying()}
+        title={currentTrack ? 'Buka Now Playing (Immersive)' : ''}
+        aria-label={currentTrack ? 'Buka tampilan Now Playing' : 'Sampul lagu'}
+      >
         {#if currentTrack?.thumbnailUrl}
           <img
             alt={currentTrack.title}
-            class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+            width="48"
+            height="48"
+            class="w-full h-full object-cover"
             src={currentTrack.thumbnailUrl}
             on:error={(e) => handleCoverError(e, currentTrack?.id)}
           />
+          <div class="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+            <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <polyline points="9 21 3 21 3 15"></polyline>
+              <line x1="21" y1="3" x2="14" y2="10"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+          </div>
         {:else}
-          <svg class="w-5 h-5 sm:w-6 sm:h-6 text-zinc-500" fill="currentColor" viewBox="0 0 24 24">
+          <svg class="w-5 h-5 text-muted" fill="currentColor" viewBox="0 0 24 24">
             <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
           </svg>
         {/if}
-      </div>
+      </button>
 
-      <div class="min-w-0 flex flex-col justify-center">
+      <div class="min-w-0 flex-1 flex flex-col justify-center">
         {#if currentTrack}
-          <div class="flex items-center gap-1.5">
-            <h4 class="text-xs sm:text-sm font-bold text-white truncate hover:text-crimson-400 transition" title={currentTrack.title}>
+          <div class="flex items-center gap-1.5 min-w-0">
+            <h4 class="text-sm font-semibold text-zinc-100 truncate" title={currentTrack.title}>
               {currentTrack.title}
             </h4>
-            {#if $audioQualityStore === 'saver'}
-              <span class="hidden sm:inline-block text-[9px] font-mono px-1 py-0.2 rounded bg-emerald-500/20 text-emerald-300 font-semibold border border-emerald-500/30 shrink-0" title="Kualitas Hemat Kuota (ECO)">ECO</span>
-            {:else}
-              <span class="hidden sm:inline-block text-[9px] font-mono px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 font-semibold border border-amber-500/30 shrink-0" title="Kualitas Tertinggi (HQ Opus/AAC)">HQ</span>
+            {#if isTrackOffline}
+              <svg
+                class="w-3.5 h-3.5 text-emerald-400 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                aria-label="Tersimpan offline"
+              >
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+              </svg>
             {/if}
           </div>
           <button
             type="button"
-            class="text-[11px] sm:text-xs text-zinc-400 truncate hover:text-crimson-400 hover:underline cursor-pointer transition text-left p-0 bg-transparent border-0"
-            title={`Cari lagu karya ${currentTrack.uploaderName}`}
+            class="text-xs text-zinc-400 truncate hover:text-zinc-100 hover:underline cursor-pointer transition-colors text-left p-0 bg-transparent border-0"
+            title={`Lihat halaman artis ${currentTrack.uploaderName}`}
             on:click={() => {
               if (currentTrack?.uploaderName) {
                 window.dispatchEvent(
@@ -225,23 +309,21 @@
           >
             {currentTrack.uploaderName}
           </button>
-          <div class="hidden md:flex items-center gap-1.5 text-[10px] text-zinc-400 font-mono">
-            <span class="w-1.5 h-1.5 rounded-full {$audioQualityStore === 'saver' ? 'bg-emerald-400' : 'bg-crimson-400'}"></span>
-            <span>{stream?.format || ($audioQualityStore === 'saver' ? 'ECO ~70-128kbps' : 'HQ Opus 160kbps')}</span>
-          </div>
         {:else}
-          <span class="text-xs text-zinc-400">{$t('no_track_playing')}</span>
-          <span class="text-[10px] text-zinc-500 hidden sm:inline">{$t('select_track_prompt')}</span>
+          <span class="text-xs font-medium text-zinc-300">{$t('no_track_playing')}</span>
+          <span class="text-xs text-muted hidden sm:inline truncate">{$t('select_track_prompt')}</span>
         {/if}
       </div>
 
       {#if currentTrack}
         <button
-          class="p-1 sm:p-1.5 text-crimson-500 hover:text-crimson-400 hover:scale-110 active:scale-95 transition shrink-0 ml-0.5 cursor-pointer"
+          type="button"
+          class="p-1.5 rounded-md transition active:scale-95 shrink-0 cursor-pointer {isFav ? 'text-crimson-500 hover:text-crimson-400' : 'text-zinc-400 hover:text-white'}"
           on:click={handleToggleFav}
           title={isFav ? 'Hapus dari favorit' : 'Tambah ke favorit'}
+          aria-label={isFav ? 'Hapus dari favorit' : 'Tambah ke favorit'}
         >
-          <svg class="w-4 h-4 {isFav ? 'fill-current drop-shadow-[0_0_6px_rgba(230,30,56,0.6)]' : 'text-zinc-400'}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <svg class="w-4 h-4 {isFav ? 'fill-current' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
           </svg>
         </button>
@@ -249,14 +331,14 @@
     </div>
 
     <!-- Bagian Tengah: Kontrol playback ergonomis, dual time indicator, & smooth scrub bar -->
-    <div class="flex flex-col items-center justify-center flex-1 max-w-xl px-1 sm:px-2 min-w-0">
+    <div class="flex flex-col items-center justify-center flex-1 max-w-xl px-2 min-w-0">
       <!-- Playback Control Buttons -->
-      <div class="flex items-center gap-2 sm:gap-4 mb-0.5 sm:mb-1">
+      <div class="flex items-center gap-3 sm:gap-4 mb-1">
         <!-- Shuffle -->
         <button
           type="button"
           disabled={!currentTrack}
-          class="p-1 sm:p-1.5 transition relative active:scale-95 hidden sm:block {!currentTrack ? 'opacity-25 cursor-not-allowed pointer-events-none text-zinc-600' : isShuffle ? 'text-crimson-400 cursor-pointer' : 'text-zinc-400 hover:text-zinc-200 cursor-pointer'}"
+          class="p-1.5 transition relative active:scale-95 hidden sm:block {!currentTrack ? 'opacity-30 cursor-not-allowed pointer-events-none text-muted' : isShuffle ? 'text-crimson-400 cursor-pointer' : 'text-zinc-400 hover:text-white cursor-pointer'}"
           on:click={queueStore.toggleShuffle}
           title={!currentTrack ? 'Pilih lagu untuk acak putar' : isShuffle ? 'Putar Acak: Aktif' : 'Putar Acak: Nonaktif'}
           aria-label={isShuffle ? 'Putar acak aktif' : 'Putar acak nonaktif'}
@@ -268,16 +350,13 @@
             <line x1="15" y1="15" x2="21" y2="21"></line>
             <line x1="4" y1="4" x2="9" y2="9"></line>
           </svg>
-          {#if isShuffle && currentTrack}
-            <span class="absolute -bottom-0.5 right-1 w-1 h-1 rounded-full bg-crimson-400 shadow-[0_0_4px_#FF4D62]"></span>
-          {/if}
         </button>
 
         <!-- Previous -->
         <button
           type="button"
           disabled={!currentTrack}
-          class="p-1 sm:p-1.5 transition active:scale-90 {!currentTrack ? 'opacity-25 cursor-not-allowed pointer-events-none text-zinc-600' : 'text-zinc-300 hover:text-white cursor-pointer'}"
+          class="p-1.5 transition active:scale-90 {!currentTrack ? 'opacity-30 cursor-not-allowed pointer-events-none text-muted' : 'text-zinc-300 hover:text-white cursor-pointer'}"
           on:click={playerStore.playPrev}
           title={!currentTrack ? '' : 'Lagu Sebelumnya (J)'}
           aria-label="Lagu sebelumnya"
@@ -288,26 +367,26 @@
           </svg>
         </button>
 
-        <!-- Play / Pause Circle Accent Button -->
+        <!-- Play / Pause Circle Button -->
         <button
           type="button"
           disabled={!currentTrack && $queueStore.items.length === 0}
-          class="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition duration-150 shrink-0 {!currentTrack && $queueStore.items.length === 0
-            ? 'bg-white/[0.06] border border-white/10 text-zinc-500 shadow-none cursor-not-allowed'
-            : 'bg-crimson-500 hover:bg-crimson-600 text-white shadow-lg shadow-crimson-500/40 hover:scale-105 active:scale-95 cursor-pointer'}"
+          class="w-9 h-9 rounded-full flex items-center justify-center transition duration-150 shrink-0 {!currentTrack && $queueStore.items.length === 0
+            ? 'bg-surface-highlight text-muted cursor-not-allowed'
+            : 'bg-crimson-500 hover:bg-crimson-600 text-white hover:scale-105 active:scale-95 cursor-pointer'}"
           on:click={playerStore.togglePlay}
           title={!currentTrack && $queueStore.items.length === 0 ? 'Pilih lagu untuk mulai memutar' : 'Play/Pause (Spasi)'}
           aria-label={isPlaying ? 'Jeda pemutaran musik' : 'Mulai pemutaran musik'}
         >
           {#if isLoading && currentTrack}
-            <div class="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin"></div>
+            <div class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
           {:else if isPlaying}
-            <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current" viewBox="0 0 24 24">
+            <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
               <rect height="14" width="3.5" x="6" y="5"></rect>
               <rect height="14" width="3.5" x="14.5" y="5"></rect>
             </svg>
           {:else}
-            <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current ml-0.5" viewBox="0 0 24 24">
+            <svg class="w-4 h-4 fill-current ml-0.5" viewBox="0 0 24 24">
               <polygon points="5 3 19 12 5 21 5 3"></polygon>
             </svg>
           {/if}
@@ -317,7 +396,7 @@
         <button
           type="button"
           disabled={!currentTrack && $queueStore.items.length === 0}
-          class="p-1 sm:p-1.5 transition active:scale-90 {!currentTrack && $queueStore.items.length === 0 ? 'opacity-25 cursor-not-allowed pointer-events-none text-zinc-600' : 'text-zinc-300 hover:text-white cursor-pointer'}"
+          class="p-1.5 transition active:scale-90 {!currentTrack && $queueStore.items.length === 0 ? 'opacity-30 cursor-not-allowed pointer-events-none text-muted' : 'text-zinc-300 hover:text-white cursor-pointer'}"
           on:click={playerStore.playNext}
           title={!currentTrack && $queueStore.items.length === 0 ? '' : 'Lagu Selanjutnya (L)'}
           aria-label="Lagu selanjutnya"
@@ -332,7 +411,7 @@
         <button
           type="button"
           disabled={!currentTrack}
-          class="p-1 sm:p-1.5 transition relative active:scale-95 hidden sm:block {!currentTrack ? 'opacity-25 cursor-not-allowed pointer-events-none text-zinc-600' : repeatMode !== 'off' ? 'text-crimson-400 cursor-pointer' : 'text-zinc-400 hover:text-zinc-200 cursor-pointer'}"
+          class="p-1.5 transition relative active:scale-95 hidden sm:block {!currentTrack ? 'opacity-30 cursor-not-allowed pointer-events-none text-muted' : repeatMode !== 'off' ? 'text-crimson-400 cursor-pointer' : 'text-zinc-400 hover:text-white cursor-pointer'}"
           on:click={queueStore.cycleRepeat}
           title={!currentTrack ? 'Pilih lagu untuk mengulang' : repeatMode === 'one' ? 'Ulangi: Satu Lagu (1)' : repeatMode === 'all' ? 'Ulangi: Semua Lagu' : 'Ulangi: Mati'}
           aria-label={repeatMode === 'one' ? 'Ulangi satu lagu aktif' : repeatMode === 'all' ? 'Ulangi semua lagu aktif' : 'Ulangi lagu nonaktif'}
@@ -344,42 +423,40 @@
             <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
           </svg>
           {#if repeatMode === 'one' && currentTrack}
-            <span class="absolute -top-1 -right-1 text-[9px] font-bold font-mono text-crimson-400">1</span>
-          {:else if repeatMode === 'all' && currentTrack}
-            <span class="absolute -bottom-0.5 right-1 w-1 h-1 rounded-full bg-crimson-400 shadow-[0_0_4px_#FF4D62]"></span>
+            <span class="absolute -top-0.5 -right-0.5 text-[11px] font-bold tabular-nums leading-none text-crimson-400">1</span>
           {/if}
         </button>
       </div>
 
       <!-- Dual time indicator & scrubber bar -->
-      <div class="w-full flex items-center gap-1.5 sm:gap-2.5 text-[10px] sm:text-[11px] font-mono font-medium {!currentTrack ? 'text-zinc-600 select-none' : 'text-zinc-400'}">
-        <span class="w-7 sm:w-9 text-right {!currentTrack ? 'text-zinc-600' : 'text-zinc-300'} shrink-0">
-          {currentTrack ? formatTime(currentTime) : '00:00'}
+      <div class="w-full flex items-center gap-2 text-xs tabular-nums {!currentTrack ? 'text-muted opacity-50 select-none' : 'text-muted'}">
+        <span class="w-10 text-right shrink-0">
+          {currentTrack ? formatTime(displayTime) : '00:00'}
         </span>
         
         <div
-          class="relative flex-1 group py-1 flex items-center {!currentTrack ? 'opacity-30 pointer-events-none' : ''}"
+          class="relative flex-1 group py-1 flex items-center {!currentTrack ? 'pointer-events-none' : ''}"
           role="presentation"
           on:mousemove={handleSeekMouseMove}
           on:mouseleave={handleSeekMouseLeave}
         >
           {#if hoverSeekTime !== null && currentTrack && duration > 0}
             <div
-              class="absolute bottom-full mb-1.5 -translate-x-1/2 px-2 py-0.5 rounded-lg bg-[#141620]/95 border border-white/10 text-[10px] font-mono font-semibold text-white shadow-xl pointer-events-none z-30"
+              class="absolute bottom-full mb-1.5 -translate-x-1/2 px-2 py-0.5 rounded-md bg-surface-elevated border border-white/[0.1] text-xs tabular-nums font-medium text-white shadow-lg pointer-events-none z-30"
               style="left: {hoverSeekPercent}%"
             >
               {formatTime(hoverSeekTime)}
             </div>
           {/if}
-          <div class="h-1 w-full bg-white/[0.12] rounded-full overflow-hidden group-hover:h-1.5 transition-all relative">
-            <!-- YouTube-style Buffer Bar (Semi-transparent white) -->
+          <div class="h-1 w-full bg-surface-highlight rounded-full overflow-hidden group-hover:h-1.5 transition-all relative">
+            <!-- Buffer Bar -->
             <div
-              class="absolute top-0 bottom-0 left-0 bg-white/35 rounded-full transition-[width] duration-150 ease-out pointer-events-none"
+              class="absolute top-0 bottom-0 left-0 bg-white/25 rounded-full transition-[width] duration-150 ease-out pointer-events-none"
               style="width: {bufferedPercent}%"
             ></div>
-            <!-- Played Progress Bar (Crimson gradient) -->
+            <!-- Played Progress Bar -->
             <div
-              class="absolute top-0 bottom-0 left-0 h-full bg-gradient-to-r from-crimson-500 to-rose-400 rounded-full shadow-[0_0_12px_rgba(230,30,56,0.6)] pointer-events-none"
+              class="absolute top-0 bottom-0 left-0 h-full bg-crimson-500 group-hover:bg-crimson-400 rounded-full transition-colors pointer-events-none"
               style="width: {progressPercent}%"
             ></div>
           </div>
@@ -389,24 +466,26 @@
             class="absolute inset-0 w-full h-full opacity-0 {!currentTrack ? 'cursor-not-allowed' : 'cursor-pointer'}"
             min="0"
             max={duration || 100}
-            step="0.1"
-            value={currentTime}
+            step="0.05"
+            value={displayTime}
             on:input={handleSeek}
+            on:change={handleSeekCommit}
             disabled={!currentTrack || duration <= 0}
+            aria-label="Penggeser waktu lagu"
           />
         </div>
 
-        <span class="w-7 sm:w-9 {!currentTrack ? 'text-zinc-600' : 'text-zinc-400'} shrink-0">
+        <span class="w-10 shrink-0">
           {currentTrack ? formatTime(duration) : '00:00'}
         </span>
       </div>
     </div>
 
-    <!-- Sisi Kanan: Pure Music Volume Control & Mini Player -->
-    <div class="flex items-center justify-end gap-1.5 shrink-0">
+    <!-- Sisi Kanan: Kontrol Volume, Equalizer, Sleep Timer, Now Playing & Mini Player -->
+    <div class="flex items-center justify-end gap-1 shrink-0">
       <div
-        class="flex items-center gap-2 group px-2.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] transition-all"
-        on:wheel={handleVolumeWheel}
+        class="flex items-center gap-2 group px-2 py-1.5 rounded-lg hover:bg-surface-elevated transition-colors"
+        on:wheel|stopPropagation={handleVolumeWheel}
         title="Volume (Scroll / Panah Atas-Bawah)"
       >
         <!-- Mute / Unmute Button -->
@@ -438,9 +517,9 @@
 
         <!-- Slider Bar -->
         <div class="relative w-16 sm:w-20 md:w-24 py-1 flex items-center">
-          <div class="h-1 w-full bg-white/[0.15] rounded-full group-hover:h-1.5 transition-all relative overflow-hidden">
+          <div class="h-1 w-full bg-surface-highlight rounded-full group-hover:h-1.5 transition-all relative overflow-hidden">
             <div
-              class="h-full bg-gradient-to-r from-zinc-200 to-white group-hover:from-crimson-400 group-hover:to-rose-400 rounded-full transition-all"
+              class="h-full bg-crimson-500 group-hover:bg-crimson-400 rounded-full transition-colors"
               style="width: {volumePercent}%"
             ></div>
           </div>
@@ -457,7 +536,7 @@
         </div>
 
         <!-- Volume percentage text -->
-        <span class="text-[10px] font-mono text-zinc-400 group-hover:text-zinc-200 w-7 text-right select-none">
+        <span class="text-xs tabular-nums text-muted group-hover:text-zinc-200 w-9 text-right select-none">
           {volumePercent}%
         </span>
       </div>
@@ -465,8 +544,8 @@
       <!-- Equalizer Quick Button -->
       <button
         type="button"
-        class="p-2 rounded-xl transition cursor-pointer flex items-center justify-center {$equalizerStore.isEnabled ? 'text-crimson-400 bg-crimson-500/15 border border-crimson-500/30 shadow-[0_0_8px_rgba(230,30,56,0.3)]' : 'text-zinc-400 hover:text-white hover:bg-white/[0.08] border border-transparent'}"
-        on:click={() => isEqualizerOpen = !isEqualizerOpen}
+        class="p-2 rounded-lg transition-colors cursor-pointer flex items-center justify-center {$equalizerStore.isEnabled ? 'text-crimson-400 bg-crimson-500/15' : 'text-zinc-400 hover:text-white hover:bg-surface-elevated'}"
+        on:click={toggleEqualizer}
         title="Equalizer Audio (EQ)"
         aria-label="Pengaturan equalizer audio"
       >
@@ -486,7 +565,7 @@
       <!-- Sleep Timer Quick Button -->
       <button
         type="button"
-        class="p-2 rounded-xl transition cursor-pointer flex items-center justify-center relative {$sleepTimerRemaining !== null ? 'text-purple-400 bg-purple-500/15 border border-purple-500/30 shadow-[0_0_8px_rgba(168,85,247,0.3)]' : 'text-zinc-400 hover:text-white hover:bg-white/[0.08] border border-transparent'}"
+        class="p-2 rounded-lg transition-colors cursor-pointer flex items-center justify-center relative {$sleepTimerRemaining !== null ? 'text-crimson-400 bg-crimson-500/15' : 'text-zinc-400 hover:text-white hover:bg-surface-elevated'}"
         on:click={openSleepTimerModal}
         title={$sleepTimerRemaining !== null ? `Sleep Timer aktif: ${Math.ceil($sleepTimerRemaining / 60)} mnt tersisa` : 'Sleep Timer'}
         aria-label={$sleepTimerRemaining !== null ? `Waktu tidur aktif, ${Math.ceil($sleepTimerRemaining / 60)} menit tersisa` : 'Atur waktu tidur otomatis'}
@@ -494,15 +573,30 @@
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
         </svg>
-        {#if $sleepTimerRemaining !== null}
-          <span class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-purple-500 ring-2 ring-[#0F111A]"></span>
-        {/if}
       </button>
+
+      <!-- Expand to Immersive Now Playing -->
+      {#if currentTrack}
+        <button
+          type="button"
+          class="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-surface-elevated transition-colors cursor-pointer hidden md:flex items-center justify-center"
+          on:click={toggleNowPlaying}
+          title="Buka Now Playing Layar Penuh"
+          aria-label="Buka Now Playing layar penuh"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="15 3 21 3 21 9"></polyline>
+            <polyline points="9 21 3 21 3 15"></polyline>
+            <line x1="21" y1="3" x2="14" y2="10"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+        </button>
+      {/if}
 
       <!-- Quick Switch to Mini Player -->
       <button
         type="button"
-        class="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-white/[0.08] border border-transparent hover:border-white/[0.08] transition cursor-pointer hidden sm:flex items-center justify-center"
+        class="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-surface-elevated transition-colors cursor-pointer hidden sm:flex items-center justify-center"
         on:click={enterMiniPlayer}
         title={$t('mini_player') || 'Mini Player'}
         aria-label="Buka mode mini player"
@@ -513,15 +607,4 @@
         </svg>
       </button>
     </div>
-  </div>
 </footer>
-
-<!-- Equalizer Drawer Component -->
-<EqualizerDrawer isOpen={isEqualizerOpen} onClose={() => (isEqualizerOpen = false)} />
-
-<style>
-  footer.playerbar-animated {
-    transition: left 280ms cubic-bezier(0.4, 0, 0.2, 1), right 280ms cubic-bezier(0.4, 0, 0.2, 1);
-    will-change: left, right;
-  }
-</style>

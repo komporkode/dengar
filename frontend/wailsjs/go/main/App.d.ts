@@ -36,6 +36,8 @@ export function GetOfflineTracks():Promise<Array<backend.SearchResultItem>>;
 
 export function GetPrimaryServerProvider():Promise<string>;
 
+export function GetSearchSuggestions(arg1:string):Promise<Array<string>>;
+
 export function GetStream(arg1:string,arg2:boolean,arg3:string):Promise<backend.StreamResult>;
 
 export function GetUserData():Promise<backend.UserData>;
@@ -52,6 +54,8 @@ export function OpenAudioCacheFolder():Promise<void>;
 
 export function OpenInFolder(arg1:string):Promise<void>;
 
+export function PreloadTrack(arg1:string,arg2:string):Promise<void>;
+
 export function ProxyHandler():Promise<http.Handler>;
 
 export function PurgeTrackCache(arg1:string):Promise<void>;
@@ -67,6 +71,10 @@ export function RemoveHistory(arg1:string):Promise<void>;
 export function RemoveOfflineTrack(arg1:string):Promise<void>;
 
 export function RemoveTrackFromPlaylist(arg1:string,arg2:string):Promise<void>;
+
+export function RemoveTracksFromPlaylist(arg1:string,arg2:Array<string>):Promise<void>;
+
+export function ReorderPlaylistTracks(arg1:string,arg2:Array<string>):Promise<void>;
 
 export function ResetAudioCacheFolder():Promise<string>;
 

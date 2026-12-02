@@ -27,7 +27,7 @@
 {#if isOpen}
   <!-- Backdrop click catcher -->
   <div
-    class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs select-none"
+    class="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-3 sm:p-4 bg-black/60 select-none"
     on:click={handleBackdrop}
     on:keydown={(e) => e.key === 'Escape' && onClose()}
     transition:fade={{ duration: 150 }}
@@ -35,16 +35,13 @@
     tabindex="-1"
   >
     <div
-      class="w-full max-w-md bg-[#11131E]/95 border border-white/[0.12] rounded-3xl shadow-2xl p-5 sm:p-6 flex flex-col gap-5 text-white backdrop-blur-2xl relative"
+      class="w-full max-w-md bg-surface border border-white/[0.1] rounded-xl shadow-2xl p-5 sm:p-6 flex flex-col gap-5 text-white relative"
       transition:scale={{ duration: 180, start: 0.95 }}
     >
-      <!-- Top edge accent -->
-      <div class="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-crimson-400/40 to-transparent"></div>
-
       <!-- Header -->
       <div class="flex items-center justify-between border-b border-white/[0.08] pb-3">
         <div class="flex items-center gap-2.5">
-          <div class="w-8 h-8 rounded-xl bg-crimson-500/15 border border-crimson-500/30 flex items-center justify-center text-crimson-400">
+          <div class="w-8 h-8 rounded-lg bg-crimson-500/15 flex items-center justify-center text-crimson-400">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="4" y1="21" x2="4" y2="14"></line>
               <line x1="4" y1="10" x2="4" y2="3"></line>
@@ -59,23 +56,23 @@
           </div>
           <div>
             <h3 class="font-bold text-sm text-white">Equalizer Audio</h3>
-            <p class="text-[11px] text-zinc-400 font-mono">5-Band Studio Filter</p>
+            <p class="text-xs text-muted">5-Band Audio Filter</p>
           </div>
         </div>
 
         <!-- Toggle Switch ON/OFF -->
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2">
           <button
             type="button"
-            class="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer {eq.isEnabled ? 'bg-crimson-500 text-white shadow-lg shadow-crimson-500/30' : 'bg-white/[0.08] text-zinc-400 hover:text-white'}"
+            class="px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer {eq.isEnabled ? 'bg-crimson-600 text-white' : 'bg-surface-elevated text-zinc-400 hover:text-white'}"
             on:click={() => equalizerStore.setEnabled(!eq.isEnabled)}
           >
-            <span class="w-2 h-2 rounded-full {eq.isEnabled ? 'bg-white animate-pulse' : 'bg-zinc-500'}"></span>
-            <span>{eq.isEnabled ? 'Aktif' : 'Bypass'}</span>
+            {eq.isEnabled ? 'Aktif' : 'Bypass'}
           </button>
 
           <button
-            class="p-1.5 rounded-xl text-zinc-400 hover:text-white hover:bg-white/[0.08] transition cursor-pointer"
+            type="button"
+            class="p-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-surface-elevated transition-colors cursor-pointer"
             on:click={onClose}
             aria-label="Tutup"
           >
@@ -87,12 +84,13 @@
         </div>
       </div>
 
-      <!-- Presets Carousel / Pills -->
+      <!-- Presets Carousel -->
       <div class="space-y-1.5">
-        <div class="flex items-center justify-between text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">
+        <div class="flex items-center justify-between text-xs font-medium text-zinc-400">
           <span>Preset Suara</span>
           <button
-            class="text-crimson-400 hover:text-crimson-300 text-[10px] cursor-pointer"
+            type="button"
+            class="text-crimson-400 hover:text-crimson-300 text-xs cursor-pointer"
             on:click={() => equalizerStore.resetToFlat()}
           >
             Reset ke Flat
@@ -101,7 +99,8 @@
         <div class="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
           {#each Object.keys(EQ_PRESETS) as presetName}
             <button
-              class="px-2.5 py-1 rounded-xl text-xs font-medium whitespace-nowrap transition cursor-pointer {eq.isEnabled && eq.preset === presetName ? 'bg-white/20 text-white border border-white/20 shadow-xs' : 'bg-white/[0.04] text-zinc-400 hover:text-white hover:bg-white/[0.08] border border-transparent'}"
+              type="button"
+              class="px-2.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer {eq.isEnabled && eq.preset === presetName ? 'bg-surface-highlight text-white' : 'bg-surface-elevated text-zinc-400 hover:text-white hover:bg-surface-highlight'}"
               on:click={() => equalizerStore.setPreset(presetName)}
             >
               {presetName}
@@ -111,12 +110,12 @@
       </div>
 
       <!-- 5-Band Sliders -->
-      <div class="grid grid-cols-5 gap-2 sm:gap-3 py-2 px-1 bg-black/30 rounded-2xl border border-white/[0.05]">
+      <div class="grid grid-cols-5 gap-2 sm:gap-3 py-3 px-2 bg-obsidian rounded-lg">
         {#each EQ_BANDS as band, idx}
           {@const gain = eq.gains[idx] || 0}
           <div class="flex flex-col items-center gap-2">
             <!-- Current Gain Indicator -->
-            <span class="text-[10px] font-mono font-bold {eq.isEnabled ? (gain > 0 ? 'text-crimson-400' : gain < 0 ? 'text-indigo-400' : 'text-zinc-400') : 'text-zinc-600'}">
+            <span class="text-xs tabular-nums font-semibold {eq.isEnabled ? (gain > 0 ? 'text-crimson-400' : gain < 0 ? 'text-sky-400' : 'text-zinc-400') : 'text-muted opacity-50'}">
               {formatGain(gain)}
             </span>
 
@@ -126,22 +125,21 @@
               <div class="absolute left-1 right-1 top-1/2 -translate-y-1/2 h-[1px] bg-white/20 pointer-events-none"></div>
 
               <!-- Slider Track -->
-              <div class="h-full w-1.5 bg-white/10 rounded-full overflow-hidden relative pointer-events-none">
-                <!-- Center to fill visualization -->
+              <div class="h-full w-1.5 bg-surface-highlight rounded-full overflow-hidden relative pointer-events-none">
                 {#if gain > 0}
                   <div
-                    class="absolute left-0 right-0 bottom-1/2 bg-gradient-to-t from-crimson-500 to-rose-400 rounded-full transition-all"
+                    class="absolute left-0 right-0 bottom-1/2 bg-crimson-500 rounded-full transition-all"
                     style="height: {(gain / 12) * 50}%;"
                   ></div>
                 {:else if gain < 0}
                   <div
-                    class="absolute left-0 right-0 top-1/2 bg-gradient-to-b from-indigo-500 to-sky-400 rounded-full transition-all"
+                    class="absolute left-0 right-0 top-1/2 bg-sky-500 rounded-full transition-all"
                     style="height: {(Math.abs(gain) / 12) * 50}%;"
                   ></div>
                 {/if}
               </div>
 
-              <!-- Native Vertical Input (Rotated) -->
+              <!-- Native Vertical Input -->
               <input
                 type="range"
                 min="-12"
@@ -157,7 +155,7 @@
             </div>
 
             <!-- Frequency Label -->
-            <span class="text-[10px] font-mono font-semibold text-zinc-400 text-center whitespace-nowrap">
+            <span class="text-xs tabular-nums font-medium text-muted text-center whitespace-nowrap">
               {band.label}
             </span>
           </div>
@@ -165,13 +163,11 @@
       </div>
 
       <!-- Footer Info -->
-      <div class="flex items-center justify-between text-[11px] text-zinc-400 pt-1">
-        <span class="flex items-center gap-1.5">
-          <span class="w-1.5 h-1.5 rounded-full {eq.isEnabled ? 'bg-emerald-400' : 'bg-zinc-600'}"></span>
-          <span>{eq.isEnabled ? 'Pemrosesan audio aktif' : 'Equalizer nonaktif'}</span>
-        </span>
+      <div class="flex items-center justify-between text-xs text-muted pt-1">
+        <span>{eq.isEnabled ? 'Pemrosesan audio aktif' : 'Equalizer nonaktif'}</span>
         <button
-          class="text-xs font-semibold px-4 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-white transition cursor-pointer"
+          type="button"
+          class="text-xs font-semibold px-4 py-1.5 rounded-lg bg-surface-elevated hover:bg-surface-highlight text-white transition-colors cursor-pointer"
           on:click={onClose}
         >
           Selesai

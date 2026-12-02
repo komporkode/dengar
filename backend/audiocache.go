@@ -416,11 +416,31 @@ func (m *AudioCacheManager) QueueBackgroundCacheWithThumb(videoID string, stream
 
 	go func() {
 		defer m.inFlight.Delete(vid)
-		m.downloadAndCommit(vid, streamURL, title, artist, duration, format, thumbURL)
+		_ = m.downloadAndCommit(vid, streamURL, title, artist, duration, format, thumbURL)
 	}()
 }
 
-func (m *AudioCacheManager) downloadAndCommit(vid string, streamURL string, title string, artist string, duration int64, format string, thumbURL string) {
+// DownloadAndCommitSync downloads and commits a track synchronously, returning an error if download fails.
+func (m *AudioCacheManager) DownloadAndCommitSync(videoID, streamURL, title, artist string, duration int64, format, thumbURL string) error {
+	vid := sanitizeVideoID(videoID)
+	if vid == "" {
+		return fmt.Errorf("video ID tidak valid")
+	}
+	if _, _, ok := m.Get(vid); ok {
+		return nil
+	}
+	if streamURL == "" || strings.HasPrefix(streamURL, "/api/") || strings.Contains(streamURL, "cache_id=") {
+		return fmt.Errorf("URL stream tidak valid untuk disimpan offline")
+	}
+	if _, loaded := m.inFlight.LoadOrStore(vid, true); loaded {
+		return nil
+	}
+	defer m.inFlight.Delete(vid)
+
+	return m.downloadAndCommit(vid, streamURL, title, artist, duration, format, thumbURL)
+}
+
+func (m *AudioCacheManager) downloadAndCommit(vid string, streamURL string, title string, artist string, duration int64, format string, thumbURL string) error {
 	tmpPath := filepath.Join(m.dir, vid+".tmp")
 	cachePath := filepath.Join(m.dir, vid+".cache")
 	metaPath := filepath.Join(m.dir, vid+".meta")
@@ -428,7 +448,7 @@ func (m *AudioCacheManager) downloadAndCommit(vid string, streamURL string, titl
 	// 1. Prepare temp file
 	tmpFile, err := os.Create(tmpPath)
 	if err != nil {
-		return
+		return err
 	}
 	defer func() {
 		tmpFile.Close()
@@ -438,18 +458,18 @@ func (m *AudioCacheManager) downloadAndCommit(vid string, streamURL string, titl
 	// 2. Fetch stream from upstream
 	req, err := http.NewRequest("GET", streamURL, nil)
 	if err != nil {
-		return
+		return err
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
 
 	resp, err := m.client.Do(req)
 	if err != nil {
-		return
+		return err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
-		return
+		return fmt.Errorf("upstream status HTTP %d", resp.StatusCode)
 	}
 
 	mimeType := resp.Header.Get("Content-Type")
@@ -467,12 +487,15 @@ func (m *AudioCacheManager) downloadAndCommit(vid string, streamURL string, titl
 
 	// 3. Stream data to temp file
 	written, err := io.Copy(tmpFile, resp.Body)
-	if err != nil || written < MinValidAudioFileSize {
-		return // Discard incomplete or truncated downloads
+	if err != nil {
+		return err
+	}
+	if written < MinValidAudioFileSize {
+		return fmt.Errorf("berkas audio tidak lengkap (%d bytes)", written)
 	}
 	// Verify against Content-Length if provided by server
 	if resp.ContentLength > 0 && written < resp.ContentLength {
-		return // Truncated download, discard
+		return fmt.Errorf("unduhan terpotong (%d/%d bytes)", written, resp.ContentLength)
 	}
 	_ = tmpFile.Close()
 
@@ -484,7 +507,7 @@ func (m *AudioCacheManager) downloadAndCommit(vid string, streamURL string, titl
 	defer m.mu.Unlock()
 
 	if err := os.Rename(tmpPath, cachePath); err != nil {
-		return
+		return err
 	}
 
 	// 5. Write metadata
@@ -510,6 +533,7 @@ func (m *AudioCacheManager) downloadAndCommit(vid string, streamURL string, titl
 
 	// 6. Enforce storage limit (LRU eviction)
 	m.enforceLimitLocked()
+	return nil
 }
 
 // EnforceLimit cleans up oldest accessed files when total size exceeds maxBytes.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -139,5 +140,44 @@ func TestRecommendedMultiArtistDiversity(t *testing.T) {
 
 	if len(artistCounts) < 3 {
 		t.Errorf("Expected at least 3 distinct artists, got %d: %+v", len(artistCounts), artistCounts)
+	}
+}
+
+func TestGetHomeDataReturnsErrorAndDoesNotCacheEmptyOnTotalFailure(t *testing.T) {
+	storageSvc, err := backend.NewStorageService(filepath.Join(t.TempDir(), "userdata.json"))
+	if err != nil {
+		t.Fatalf("NewStorageService failed: %v", err)
+	}
+
+	failCalls := 0
+	shouldFail := true
+	app := &App{
+		storage: storageSvc,
+		homeSearchFn: func(query, filterType string) (*backend.SearchResponse, error) {
+			failCalls++
+			if shouldFail {
+				return nil, fmt.Errorf("network unreachable")
+			}
+			return &backend.SearchResponse{
+				Items: []backend.SearchResultItem{
+					{ID: "ok1", Title: "Recovered Song", UploaderName: "Artist A", Duration: 200},
+				},
+			}, nil
+		},
+	}
+
+	_, err = app.GetHomeData()
+	if err == nil {
+		t.Fatalf("Expected GetHomeData to return error when all searches fail and TopPlayed is empty")
+	}
+
+	// Now network recovers: calling GetHomeData again MUST NOT serve a cached empty slice
+	shouldFail = false
+	data, err := app.GetHomeData()
+	if err != nil {
+		t.Fatalf("Expected GetHomeData to recover after failure, got error: %v", err)
+	}
+	if len(data.Recommended) == 0 {
+		t.Fatalf("Expected non-empty recommendations after recovery, got 0")
 	}
 }

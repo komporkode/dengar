@@ -324,6 +324,69 @@ func (s *StorageService) RemoveTrackFromPlaylist(playlistID string, trackID stri
 	return fmt.Errorf("playlist not found: %s", playlistID)
 }
 
+// ReorderPlaylistTracks reorders tracks inside a playlist to match trackIDs while preserving any unlisted tracks.
+func (s *StorageService) ReorderPlaylistTracks(playlistID string, trackIDs []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for i := range s.data.Playlists {
+		if s.data.Playlists[i].ID == playlistID {
+			existing := s.data.Playlists[i].Tracks
+			byID := make(map[string]SearchResultItem, len(existing))
+			for _, t := range existing {
+				byID[t.ID] = t
+			}
+
+			reordered := make([]SearchResultItem, 0, len(existing))
+			used := make(map[string]bool, len(existing))
+			for _, id := range trackIDs {
+				if t, ok := byID[id]; ok && !used[id] {
+					reordered = append(reordered, t)
+					used[id] = true
+				}
+			}
+			for _, t := range existing {
+				if !used[t.ID] {
+					reordered = append(reordered, t)
+				}
+			}
+
+			s.data.Playlists[i].Tracks = reordered
+			s.data.Playlists[i].UpdatedAt = time.Now().Unix()
+			return s.saveToDisk()
+		}
+	}
+	return fmt.Errorf("playlist not found: %s", playlistID)
+}
+
+// RemoveTracksFromPlaylist removes multiple tracks by ID from a playlist in a single atomic save.
+func (s *StorageService) RemoveTracksFromPlaylist(playlistID string, trackIDs []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	removeSet := make(map[string]bool, len(trackIDs))
+	for _, id := range trackIDs {
+		if id != "" {
+			removeSet[id] = true
+		}
+	}
+
+	for i := range s.data.Playlists {
+		if s.data.Playlists[i].ID == playlistID {
+			filtered := make([]SearchResultItem, 0, len(s.data.Playlists[i].Tracks))
+			for _, t := range s.data.Playlists[i].Tracks {
+				if !removeSet[t.ID] {
+					filtered = append(filtered, t)
+				}
+			}
+			s.data.Playlists[i].Tracks = filtered
+			s.data.Playlists[i].UpdatedAt = time.Now().Unix()
+			return s.saveToDisk()
+		}
+	}
+	return fmt.Errorf("playlist not found: %s", playlistID)
+}
+
 // GetPinnedTrackIDs returns all track IDs saved in Favorites and Playlists.
 func (s *StorageService) GetPinnedTrackIDs() map[string]bool {
 	s.mu.RLock()

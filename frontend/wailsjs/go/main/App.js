@@ -66,6 +66,10 @@ export function GetPrimaryServerProvider() {
   return window['go']['main']['App']['GetPrimaryServerProvider']();
 }
 
+export function GetSearchSuggestions(arg1) {
+  return window['go']['main']['App']['GetSearchSuggestions'](arg1);
+}
+
 export function GetStream(arg1, arg2, arg3) {
   return window['go']['main']['App']['GetStream'](arg1, arg2, arg3);
 }
@@ -98,6 +102,10 @@ export function OpenInFolder(arg1) {
   return window['go']['main']['App']['OpenInFolder'](arg1);
 }
 
+export function PreloadTrack(arg1, arg2) {
+  return window['go']['main']['App']['PreloadTrack'](arg1, arg2);
+}
+
 export function ProxyHandler() {
   return window['go']['main']['App']['ProxyHandler']();
 }
@@ -128,6 +136,14 @@ export function RemoveOfflineTrack(arg1) {
 
 export function RemoveTrackFromPlaylist(arg1, arg2) {
   return window['go']['main']['App']['RemoveTrackFromPlaylist'](arg1, arg2);
+}
+
+export function RemoveTracksFromPlaylist(arg1, arg2) {
+  return window['go']['main']['App']['RemoveTracksFromPlaylist'](arg1, arg2);
+}
+
+export function ReorderPlaylistTracks(arg1, arg2) {
+  return window['go']['main']['App']['ReorderPlaylistTracks'](arg1, arg2);
 }
 
 export function ResetAudioCacheFolder() {

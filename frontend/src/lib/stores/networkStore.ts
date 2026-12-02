@@ -28,6 +28,7 @@ function createNetworkStore() {
   let offlineListeners: Array<() => void> = []
   let pingInterval: any = null
   let isChecking = false
+  let consecutiveProbeFailures = 0
 
   async function checkConnectivity(): Promise<boolean> {
     if (!isClient || isChecking) return get({ subscribe }).isOnline
@@ -53,6 +54,7 @@ function createNetworkStore() {
         signal: controller.signal,
       })
       clearTimeout(timeoutId)
+      consecutiveProbeFailures = 0
 
       const latency = Math.round(performance.now() - start)
       const conn = (navigator as any).connection
@@ -85,8 +87,9 @@ function createNetworkStore() {
       isChecking = false
       return true
     } catch {
-      // If probe timed out but browser OS reports online, consider as weak rather than offline
-      if (typeof navigator !== 'undefined' && navigator.onLine) {
+      consecutiveProbeFailures++
+      // First failed probe while OS still reports online -> mark weak; >=2 consecutive failures -> truly offline
+      if (typeof navigator !== 'undefined' && navigator.onLine && consecutiveProbeFailures < 2) {
         update(st => ({
           ...st,
           status: 'weak',

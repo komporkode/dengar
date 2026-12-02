@@ -19,6 +19,8 @@
   import {
     isSettingsOpen,
     isMiniPlayer,
+    isEqualizerOpen,
+    toggleCommandPalette,
     toastData,
     toastMessage,
     togglePinMiniPlayer,
@@ -30,6 +32,7 @@
     isCloseConfirmOpen,
     showToast,
   } from "./lib/stores/settingsStore";
+  import { ambientColorStore } from "./lib/stores/ambientColorStore";
   import {
     updateState,
     showUpdateBanner,
@@ -63,12 +66,17 @@
   import CloseConfirmModal from "./lib/components/CloseConfirmModal.svelte";
   import SleepTimerModal from "./lib/components/SleepTimerModal.svelte";
   import NetworkBanner from "./lib/components/NetworkBanner.svelte";
+  import NowPlayingModal from "./lib/components/NowPlayingModal.svelte";
+  import EqualizerDrawer from "./lib/components/EqualizerDrawer.svelte";
+  import CommandPalette from "./lib/components/CommandPalette.svelte";
+  import ArtistView from "./lib/components/ArtistView.svelte";
   import { networkStore } from "./lib/stores/networkStore";
   import { activePlaylistId } from "./lib/stores/playlistStore";
   import { mediaSessionService } from "./lib/services/mediaSessionService";
 
   let activeTab: NavigationTab = "search";
   let previousTab: NavigationTab = "search";
+  let activeArtistName = "";
 
   function handleTabChange(e: CustomEvent<NavigationTab>) {
     const nextTab = e.detail;
@@ -111,7 +119,11 @@
   let searchContinuationToken: string = "";
   let isSearching = false;
   let searchError: string | null = null;
+  let searchRequestId = 0;
+  let popularRequestId = 0;
 
+  // Subscribe to ambient color store so root CSS variables update automatically
+  $: _ambientColor = $ambientColorStore;
   let isLoadingMore = false;
 
   let scrollTimer: any;
@@ -134,6 +146,7 @@
 
     // 1. Load user favorites, history & offline tracks from backend JSON storage
     await Promise.all([userDataStore.load(), offlineStore.load()]);
+    playerStore.restoreSession();
 
     // 2. Load popular / trending tracks so app is instantly ready with tracks
     loadPopularTracks();
@@ -184,9 +197,12 @@
   function handleSearchArtistEvent(e: any) {
     const artist = e.detail?.artist;
     if (artist) {
-      activeTab = "search";
-      searchQuery = artist;
-      performSearch(artist, "music_songs");
+      if (activeTab !== "artist" && activeTab !== "settings") {
+        previousTab = activeTab;
+      }
+      activeArtistName = artist;
+      activeTab = "artist";
+      isSettingsOpen.set(false);
     }
   }
 
@@ -217,28 +233,36 @@
         "Perangkat sedang offline. Sambungkan internet untuk memuat lagu populer.";
       return;
     }
+    const reqId = ++popularRequestId;
     isPopularLoading = true;
     popularError = null;
     try {
       const fallbackQuery =
         currentFilter === "videos" ? "Trending Music Video" : "Trending Music";
       const res = await Search(fallbackQuery, currentFilter);
+      if (reqId !== popularRequestId) return;
       popularTracks = res?.items || [];
       popularContinuationToken = res?.continuationToken || "";
     } catch (err: any) {
+      if (reqId !== popularRequestId) return;
       console.error("Load popular tracks failed:", err);
       popularError =
         err?.message || "Gagal memuat lagu populer. Periksa koneksi internet.";
     } finally {
-      isPopularLoading = false;
+      if (reqId === popularRequestId) {
+        isPopularLoading = false;
+      }
     }
   }
 
   async function performSearch(query: string, filter: SearchFilter) {
     const q = query.trim();
+    const reqId = ++searchRequestId;
     if (!q) {
       searchResults = [];
       searchContinuationToken = "";
+      searchError = null;
+      isSearching = false;
       return;
     }
     if (!$networkStore.isOnline) {
@@ -246,40 +270,48 @@
         "Perangkat sedang offline. Sambungkan internet untuk mencari lagu.";
       searchResults = [];
       searchContinuationToken = "";
+      isSearching = false;
       return;
     }
     isSearching = true;
     searchError = null;
     try {
       const res = await Search(q, filter);
+      if (reqId !== searchRequestId) return;
       searchResults = res?.items || [];
       searchContinuationToken = res?.continuationToken || "";
     } catch (err: any) {
+      if (reqId !== searchRequestId) return;
       console.error("Search failed:", err);
       searchError =
         err?.message || "Gagal mencari lagu. Periksa koneksi internet.";
       searchResults = [];
       searchContinuationToken = "";
     } finally {
-      isSearching = false;
+      if (reqId === searchRequestId) {
+        isSearching = false;
+      }
     }
   }
 
   async function handleLoadMore() {
     if (isLoadingMore) return;
-    if (searchQuery.trim()) {
+    const activeQuery = searchQuery.trim();
+    if (activeQuery) {
       if (!searchContinuationToken || isSearching) return;
+      const reqId = searchRequestId;
       isLoadingMore = true;
       try {
         const res = await SearchMore(searchContinuationToken);
+        if (reqId !== searchRequestId || searchQuery.trim() !== activeQuery) {
+          return;
+        }
         if (res && res.items && res.items.length > 0) {
           const existingIds = new Set(searchResults.map((i) => i.id));
           const fresh = res.items.filter((i) => !existingIds.has(i.id));
           searchResults = [...searchResults, ...fresh];
-          searchContinuationToken = res.continuationToken || "";
-        } else {
-          searchContinuationToken = "";
         }
+        searchContinuationToken = res?.continuationToken || "";
       } catch (err: any) {
         console.warn("SearchMore failed:", err);
       } finally {
@@ -287,17 +319,19 @@
       }
     } else {
       if (!popularContinuationToken || isPopularLoading) return;
+      const reqId = popularRequestId;
       isLoadingMore = true;
       try {
         const res = await SearchMore(popularContinuationToken);
+        if (reqId !== popularRequestId || searchQuery.trim() !== "") {
+          return;
+        }
         if (res && res.items && res.items.length > 0) {
           const existingIds = new Set(popularTracks.map((i) => i.id));
           const fresh = res.items.filter((i) => !existingIds.has(i.id));
           popularTracks = [...popularTracks, ...fresh];
-          popularContinuationToken = res.continuationToken || "";
-        } else {
-          popularContinuationToken = "";
         }
+        popularContinuationToken = res?.continuationToken || "";
       } catch (err: any) {
         console.warn("SearchMore popular failed:", err);
       } finally {
@@ -386,6 +420,12 @@
   }
 
   function handleGlobalKeydown(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.code === "KeyK") {
+      e.preventDefault();
+      toggleCommandPalette();
+      return;
+    }
+
     const target = e.target as HTMLElement;
     // Avoid intercepting keystrokes when user is typing in search input
     if (
@@ -470,12 +510,12 @@
 >
   <!-- Seamless Custom Frameless Titlebar -->
   <header
-    class="h-9 px-4 flex items-center justify-between bg-transparent text-zinc-400 text-xs shrink-0 select-none z-50 transition-colors"
+    class="h-9 px-4 flex items-center justify-between bg-surface border-b border-white/[0.06] text-zinc-400 text-xs shrink-0 select-none z-50 transition-colors"
     style="--wails-draggable:drag"
   >
     <div class="flex items-center gap-2" style="--wails-draggable:no-drag">
       <div
-        class="w-4 h-4 rounded-md bg-gradient-to-tr from-crimson-600 to-rose-500 flex items-center justify-center shadow-xs"
+        class="w-4 h-4 rounded-sm bg-crimson-500 flex items-center justify-center"
       >
         <svg
           class="w-2.5 h-2.5 text-white"
@@ -488,12 +528,12 @@
           />
         </svg>
       </div>
-      <span class="text-zinc-200 font-semibold tracking-wide">Dengerin</span>
+      <span class="text-zinc-200 font-semibold">Dengerin</span>
     </div>
 
     <!-- Center playing song / status (Responsive: hidden on narrow screens) -->
     <div
-      class="hidden sm:flex text-[11px] font-medium text-zinc-400 items-center gap-2 truncate max-w-xs md:max-w-md pointer-events-none"
+      class="hidden sm:flex text-xs font-medium text-zinc-400 items-center gap-2 truncate max-w-xs md:max-w-md pointer-events-none"
     >
       {#if $playerStore.currentTrack}
         <span class="text-zinc-300 truncate"
@@ -501,7 +541,7 @@
             .uploaderName}</span
         >
       {:else}
-        <span class="text-zinc-500">{$t("master_audio_engine")}</span>
+        <span class="text-muted">{$t("master_audio_engine")}</span>
       {/if}
     </div>
 
@@ -511,7 +551,7 @@
       style="--wails-draggable:no-drag"
     >
       <button
-        class="h-full px-3.5 hover:text-zinc-100 hover:bg-white/[0.08] transition-colors cursor-pointer flex items-center justify-center"
+        class="h-full px-3.5 hover:text-zinc-100 hover:bg-surface-elevated transition-colors cursor-pointer flex items-center justify-center"
         on:click={handleWindowMinimise}
         title={$t("window_minimize")}
         aria-label={$t("window_minimize")}
@@ -525,7 +565,7 @@
         >
       </button>
       <button
-        class="h-full px-3.5 hover:text-zinc-100 hover:bg-white/[0.08] transition-colors cursor-pointer flex items-center justify-center"
+        class="h-full px-3.5 hover:text-zinc-100 hover:bg-surface-elevated transition-colors cursor-pointer flex items-center justify-center"
         on:click={handleWindowToggleMaximise}
         title={$t("window_maximize")}
         aria-label={$t("window_maximize")}
@@ -560,14 +600,16 @@
   <NetworkBanner />
 
   <!-- Application Body Layout -->
-  <div class="flex flex-1 overflow-hidden relative">
+  <div class="flex flex-1 min-h-0 overflow-hidden relative">
     <!-- Left Sidebar -->
     <Sidebar bind:activeTab on:tabChange={handleTabChange} />
 
     <!-- Main Content Viewport -->
     <main
-      class="flex-1 flex flex-col overflow-y-auto [scrollbar-gutter:stable] bg-gradient-to-b from-[#12141F] via-obsidian to-obsidian pb-32"
+      class="flex-1 flex flex-col overflow-y-auto [scrollbar-gutter:stable] bg-obsidian pb-8"
     >
+      {#key activeTab}
+        <div class="animate-fade-in flex flex-col flex-1">
       {#if activeTab === "search"}
         <SearchBar
           bind:query={searchQuery}
@@ -577,11 +619,11 @@
 
         {#if (searchQuery.trim() ? searchError : popularError)}
           <div
-            class="mx-4 sm:mx-8 mt-4 flex items-center justify-between gap-3 px-4 sm:px-5 py-3 rounded-2xl bg-crimson-500/10 border border-crimson-500/30 text-crimson-300 text-xs shadow-lg"
+            class="mx-4 sm:mx-8 mt-4 flex items-center justify-between gap-3 px-4 sm:px-5 py-3 rounded-xl bg-surface-elevated border border-crimson-500/35 text-crimson-300 text-xs shadow-lg"
           >
             <div class="flex items-center gap-3 min-w-0">
               <div
-                class="w-8 h-8 rounded-full bg-crimson-500/20 text-crimson-400 flex items-center justify-center shrink-0"
+                class="w-8 h-8 rounded-full bg-crimson-500/15 text-crimson-400 flex items-center justify-center shrink-0"
               >
                 <svg
                   class="w-4 h-4"
@@ -599,7 +641,7 @@
                 <p class="font-semibold text-white text-xs sm:text-sm">
                   {$t("instance_connect_error")}
                 </p>
-                <p class="text-[11px] text-zinc-300 truncate">
+                <p class="text-xs text-zinc-300 truncate">
                   {searchQuery.trim() ? searchError : popularError}
                 </p>
               </div>
@@ -607,7 +649,7 @@
 
             <button
               type="button"
-              class="h-9 px-4 rounded-xl bg-crimson-600 hover:bg-crimson-500 text-white font-bold text-xs inline-flex items-center gap-2 shadow-md shadow-crimson-600/30 transition-all cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+              class="h-9 px-4 rounded-lg bg-crimson-600 hover:bg-crimson-500 text-white font-semibold text-xs inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
               on:click={handleRetryConnection}
               disabled={isRetrying}
             >
@@ -657,9 +699,9 @@
           tracks={$userDataStore.favorites}
           isLoading={$userDataStore.isLoading}
           showBanner={true}
-          bannerTag="KOLEKSI PRIBADI • FAVORITES"
-          bannerTitle="Lagu Favorit Kamu"
-          bannerSubtitle="Semua alunan musik terbaik yang kamu sukai tersimpan rapi di sini"
+          bannerTag=""
+          bannerTitle="Lagu Favorit"
+          bannerSubtitle=""
           emptyMessage="Belum ada lagu yang ditandai favorit. Klik ikon hati pada lagu untuk menyimpannya!"
         />
       {:else if activeTab === "history"}
@@ -688,23 +730,52 @@
             on:close={() => (activeTab = "search")}
           />
         {:else}
-          <div class="p-8 text-center text-zinc-500 text-sm">
+          <div class="p-8 text-center text-muted text-sm">
             Playlist tidak ditemukan.
           </div>
         {/if}
       {:else if activeTab === "offline"}
         <OfflineView />
+      {:else if activeTab === "artist"}
+        <ArtistView
+          artistName={activeArtistName}
+          on:back={() => {
+            activeTab = previousTab && previousTab !== "artist" ? previousTab : "search";
+          }}
+        />
       {:else if activeTab === "settings"}
         <SettingsView on:close={handleCloseSettings} />
       {/if}
+        </div>
+      {/key}
     </main>
   </div>
 
-  <!-- Ultra-Premium Queue Drawer -->
+  <!-- Docked Native Desktop Player Bar -->
+  <PlayerBar />
+
+  <!-- Queue Drawer -->
   <QueueDrawer />
 
-  <!-- Bottom Floating Island Player -->
-  <PlayerBar />
+  <!-- Immersive Split View Now Playing -->
+  <NowPlayingModal />
+
+  <!-- Equalizer Drawer (shared between PlayerBar, NowPlaying, & Command Palette) -->
+  <EqualizerDrawer isOpen={$isEqualizerOpen} onClose={() => isEqualizerOpen.set(false)} />
+
+  <!-- Global Command Palette (Ctrl+K) -->
+  <CommandPalette
+    on:navigate={(e) => {
+      if (activeTab !== "settings") previousTab = activeTab;
+      activeTab = e.detail;
+    }}
+    on:search={(e) => {
+      activeTab = "search";
+      isSettingsOpen.set(false);
+      searchQuery = e.detail;
+      performSearch(e.detail, "music_songs");
+    }}
+  />
 
   <!-- Playlist Modals -->
   <PlaylistModal />
@@ -718,16 +789,13 @@
       class="fixed top-12 right-5 z-50 pointer-events-auto animate-slide-up duration-200"
     >
       <div
-        class="px-4 py-2.5 rounded-xl bg-[#181A24]/95 border border-white/10 shadow-2xl text-xs font-medium text-white flex items-center gap-3 backdrop-blur-md"
+        class="px-4 py-2.5 rounded-lg bg-surface-elevated border border-white/[0.08] shadow-xl text-xs font-medium text-white flex items-center gap-3"
       >
-        <span
-          class="w-2 h-2 rounded-full bg-crimson-500 shadow-[0_0_8px_#E61E38] shrink-0"
-        ></span>
         <span>{$toastData.message}</span>
         {#if $toastData.undoAction}
           <button
             type="button"
-            class="ml-1 px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-crimson-400 font-bold text-[11px] transition cursor-pointer"
+            class="ml-1 px-2 py-0.5 rounded-md bg-surface-highlight hover:bg-white/15 text-crimson-400 font-semibold text-xs transition cursor-pointer"
             on:click={() => {
               if ($toastData?.undoAction) $toastData.undoAction();
               toastData.set(null);
@@ -743,11 +811,8 @@
       class="fixed top-12 right-5 z-50 pointer-events-none animate-slide-up duration-200"
     >
       <div
-        class="px-4 py-2.5 rounded-xl bg-[#181A24]/95 border border-white/10 shadow-2xl text-xs font-medium text-white flex items-center gap-2.5 backdrop-blur-md"
+        class="px-4 py-2.5 rounded-lg bg-surface-elevated border border-white/[0.08] shadow-xl text-xs font-medium text-white flex items-center gap-2.5"
       >
-        <span
-          class="w-2 h-2 rounded-full bg-crimson-500 shadow-[0_0_8px_#E61E38]"
-        ></span>
         <span>{$toastMessage}</span>
       </div>
     </div>
@@ -760,16 +825,16 @@
       class="fixed top-14 right-5 z-50 animate-spring-up duration-300"
     >
       <div
-        class="w-[390px] p-4 rounded-2xl bg-[#12131D]/95 border border-crimson-500/40 shadow-2xl text-xs text-white backdrop-blur-xl space-y-3"
+        class="w-[380px] p-4 rounded-xl bg-surface-elevated border border-white/[0.1] shadow-2xl text-xs text-white space-y-3"
       >
         <!-- Top Row: Icon, Titles & Close button -->
         <div class="flex items-start justify-between gap-2.5">
           <div class="flex items-start gap-2.5 min-w-0">
             <div
-              class="w-8 h-8 rounded-xl bg-crimson-500/20 text-crimson-400 flex items-center justify-center shrink-0 border border-crimson-500/30 mt-0.5"
+              class="w-8 h-8 rounded-lg bg-crimson-500/15 text-crimson-400 flex items-center justify-center shrink-0 mt-0.5"
             >
               <svg
-                class="w-4 h-4 animate-bounce"
+                class="w-4 h-4"
                 fill="none"
                 stroke="currentColor"
                 stroke-width="2"
@@ -780,22 +845,14 @@
             </div>
             <div class="min-w-0">
               <div
-                class="font-bold text-zinc-100 flex items-center gap-1.5 flex-wrap"
+                class="font-semibold text-zinc-100 flex items-center gap-2 flex-wrap"
               >
-                <span class="text-xs">Versi Baru Tersedia!</span>
-                <span
-                  class="text-[10px] px-1.5 py-0.5 rounded bg-crimson-500/20 text-crimson-300 font-mono font-semibold"
-                  >{$updateState.latestVersion}</span
-                >
-                <span
-                  class="text-[9px] px-1.5 py-0.5 rounded {$updateState.isInstalled
-                    ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
-                    : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'} font-mono"
-                >
-                  {$updateState.isInstalled ? "Installer" : "Portabel"}
+                <span class="text-xs">Versi Baru Tersedia</span>
+                <span class="text-xs text-crimson-400 tabular-nums font-medium">
+                  {$updateState.latestVersion} ({$updateState.isInstalled ? "Installer" : "Portabel"})
                 </span>
               </div>
-              <p class="text-[11px] text-zinc-400 mt-1 leading-snug">
+              <p class="text-xs text-zinc-400 mt-1 leading-snug">
                 {#if $downloadedFilePath}
                   Pembaruan siap dipasang. Klik tombol di bawah untuk mulai
                   ulang.
@@ -810,7 +867,7 @@
             </div>
           </div>
           <button
-            class="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0 -mt-0.5 -mr-0.5"
+            class="p-1 rounded-md text-zinc-400 hover:text-white hover:bg-surface-highlight transition cursor-pointer shrink-0 -mt-0.5 -mr-0.5"
             on:click={() => showUpdateBanner.set(false)}
             title="Tutup notifikasi"
           >
@@ -832,7 +889,7 @@
         >
           {#if $downloadedFilePath}
             <button
-              class="flex-1 py-1.5 px-3 rounded-xl bg-crimson-600 hover:bg-crimson-500 text-white font-semibold transition cursor-pointer text-xs flex items-center justify-center gap-1.5 shadow-md shadow-crimson-600/30"
+              class="flex-1 py-2 px-3 rounded-lg bg-crimson-600 hover:bg-crimson-500 text-white font-semibold transition cursor-pointer text-xs flex items-center justify-center gap-1.5"
               on:click={installAndRestartUpdate}
               title={$t("btn_install_restart")}
             >
@@ -846,7 +903,7 @@
               <span>{$t("btn_install_restart")}</span>
             </button>
             <button
-              class="py-1.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-zinc-200 font-semibold transition cursor-pointer text-xs flex items-center justify-center gap-1.5 shadow-sm shrink-0"
+              class="py-2 px-3 rounded-lg bg-surface-highlight hover:bg-white/15 text-zinc-200 font-semibold transition cursor-pointer text-xs flex items-center justify-center gap-1.5 shrink-0"
               on:click={revealDownloadedFile}
               title={$t("btn_open_folder")}
             >
@@ -867,22 +924,19 @@
             </button>
           {:else if $isDownloadingUpdate}
             <div class="space-y-1.5 w-full py-1">
-              <div class="flex items-center justify-between text-[11px] text-zinc-300">
-                <span class="flex items-center gap-1.5 font-medium">
-                  <span class="w-2 h-2 rounded-full bg-crimson-500 animate-pulse"></span>
-                  Mengunduh pembaruan...
-                </span>
-                <span class="font-mono text-crimson-400 font-bold">
+              <div class="flex items-center justify-between text-xs text-zinc-300">
+                <span class="font-medium">Mengunduh pembaruan...</span>
+                <span class="tabular-nums text-crimson-400 font-semibold">
                   {$downloadProgressData ? `${$downloadProgressData.percent}%` : '0%'}
                 </span>
               </div>
-              <div class="h-2 w-full bg-white/10 rounded-full overflow-hidden relative">
+              <div class="h-1.5 w-full bg-surface-highlight rounded-full overflow-hidden relative">
                 <div
-                  class="h-full bg-gradient-to-r from-crimson-600 to-rose-500 rounded-full transition-all duration-150"
+                  class="h-full bg-crimson-500 rounded-full transition-all duration-150"
                   style="width: {$downloadProgressData ? $downloadProgressData.percent : 0}%"
                 ></div>
               </div>
-              <div class="flex items-center justify-between text-[10px] text-zinc-400 font-mono">
+              <div class="flex items-center justify-between text-xs text-muted tabular-nums">
                 <span>
                   {$downloadProgressData && $downloadProgressData.total > 0
                     ? `${formatBytes($downloadProgressData.downloaded)} / ${formatBytes($downloadProgressData.total)}`
@@ -893,7 +947,7 @@
             </div>
           {:else}
             <button
-              class="w-full py-1.5 px-3 rounded-xl bg-crimson-600 hover:bg-crimson-500 text-white font-semibold transition cursor-pointer text-xs shadow-md shadow-crimson-600/30 text-center"
+              class="w-full py-2 px-3 rounded-lg bg-crimson-600 hover:bg-crimson-500 text-white font-semibold transition cursor-pointer text-xs text-center"
               on:click={() => startDownloadUpdate()}
               title="Unduh paket pembaruan resmi"
             >

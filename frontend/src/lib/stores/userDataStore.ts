@@ -11,6 +11,8 @@ import {
   DeletePlaylist as wailsDeletePl,
   AddTrackToPlaylist as wailsAddTrackPl,
   RemoveTrackFromPlaylist as wailsRemoveTrackPl,
+  ReorderPlaylistTracks as wailsReorderPl,
+  RemoveTracksFromPlaylist as wailsBulkRemovePl,
   ExportPlaylist as wailsExportPl,
   ImportPlaylist as wailsImportPl,
 } from '../../../wailsjs/go/main/App'
@@ -176,6 +178,57 @@ function createUserDataStore() {
     }
   }
 
+  async function reorderPlaylistTracks(playlistId: string, trackIds: string[]): Promise<void> {
+    try {
+      await wailsReorderPl(playlistId, trackIds)
+      update(s => ({
+        ...s,
+        playlists: s.playlists.map(p => {
+          if (p.id !== playlistId) return p
+          const existing = p.tracks || []
+          const byId = new Map(existing.map(t => [t.id, t]))
+          const used = new Set<string>()
+          const reordered: SearchResultItem[] = []
+          for (const id of trackIds) {
+            const found = byId.get(id)
+            if (found && !used.has(id)) {
+              reordered.push(found)
+              used.add(id)
+            }
+          }
+          for (const t of existing) {
+            if (!used.has(t.id)) {
+              reordered.push(t)
+            }
+          }
+          return { ...p, tracks: reordered, updatedAt: Date.now() }
+        }),
+      }))
+    } catch (e) {
+      console.error('Failed to reorder playlist tracks:', e)
+    }
+  }
+
+  async function removeTracksFromPlaylist(playlistId: string, trackIds: string[]): Promise<void> {
+    try {
+      await wailsBulkRemovePl(playlistId, trackIds)
+      const removeSet = new Set(trackIds)
+      update(s => ({
+        ...s,
+        playlists: s.playlists.map(p => {
+          if (p.id !== playlistId) return p
+          return {
+            ...p,
+            tracks: (p.tracks || []).filter(t => !removeSet.has(t.id)),
+            updatedAt: Date.now(),
+          }
+        }),
+      }))
+    } catch (e) {
+      console.error('Failed to remove tracks from playlist:', e)
+    }
+  }
+
   async function exportPlaylist(playlistId: string): Promise<string> {
     return await wailsExportPl(playlistId)
   }
@@ -206,6 +259,8 @@ function createUserDataStore() {
     deletePlaylist,
     addTrackToPlaylist,
     removeTrackFromPlaylist,
+    reorderPlaylistTracks,
+    removeTracksFromPlaylist,
     exportPlaylist,
     importPlaylist,
   }

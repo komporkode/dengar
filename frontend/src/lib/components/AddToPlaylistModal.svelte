@@ -35,14 +35,14 @@
 
 {#if $trackToAddToPlaylist}
   <div
-    class="fixed inset-0 bg-black/60 backdrop-blur-md z-50 flex items-center justify-center p-4 select-none"
+    class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 select-none"
     transition:fade={{ duration: 150 }}
     on:click={handleClose}
     role="presentation"
   >
     <!-- svelte-ignore a11y-click-events-have-key-events -->
     <div
-      class="w-full max-w-sm bg-[#11131E] border border-white/[0.12] rounded-3xl shadow-2xl p-5 flex flex-col gap-4 overflow-hidden"
+      class="w-full max-w-sm bg-surface border border-white/[0.1] rounded-xl shadow-2xl p-5 flex flex-col gap-4 overflow-hidden"
       transition:scale={{ start: 0.95, duration: 180, easing: cubicOut }}
       on:click|stopPropagation
       role="dialog"
@@ -55,7 +55,8 @@
           <p class="text-xs text-zinc-400 truncate mt-0.5">{$trackToAddToPlaylist.title}</p>
         </div>
         <button
-          class="text-zinc-400 hover:text-white p-1 rounded-lg hover:bg-white/[0.06] transition cursor-pointer shrink-0"
+          type="button"
+          class="text-zinc-400 hover:text-white p-1 rounded-md hover:bg-surface-elevated transition cursor-pointer shrink-0"
           on:click={handleClose}
           aria-label="Tutup"
         >
@@ -69,24 +70,25 @@
       <!-- Playlists list -->
       <div class="flex flex-col gap-1.5 max-h-60 overflow-y-auto pr-1">
         {#if $userDataStore.playlists.length === 0}
-          <div class="py-6 text-center text-xs text-zinc-500">
+          <div class="py-6 text-center text-xs text-muted">
             Belum ada playlist. Buat playlist baru untuk memulai.
           </div>
         {:else}
           {#each $userDataStore.playlists as pl (pl.id)}
             {@const isIn = (pl.tracks || []).some(t => t.id === $trackToAddToPlaylist?.id)}
             <button
-              class="w-full flex items-center justify-between p-2.5 rounded-xl border transition text-left cursor-pointer {isIn ? 'bg-crimson-500/10 border-crimson-500/30 text-white' : 'hover:bg-white/[0.05] border-white/[0.06] text-zinc-300'}"
+              type="button"
+              class="w-full flex items-center justify-between p-2.5 rounded-lg transition-colors text-left cursor-pointer {isIn ? 'bg-surface-highlight text-white' : 'bg-surface-elevated hover:bg-surface-highlight text-zinc-200'}"
               on:click={() => handleToggleTrack(pl.id, isIn)}
             >
               <div class="min-w-0 pr-2">
                 <div class="text-xs font-semibold truncate flex items-center gap-1.5">
                   <span class="truncate">{pl.name}</span>
                   {#if isIn}
-                    <span class="text-[9px] px-1.5 py-0.2 rounded bg-crimson-500/25 text-crimson-300 font-medium shrink-0">{$t('already_in_playlist')}</span>
+                    <span class="text-xs text-crimson-400 font-medium shrink-0">• {$t('already_in_playlist')}</span>
                   {/if}
                 </div>
-                <div class="text-[10px] text-zinc-400 mt-0.5">{(pl.tracks || []).length} {$t('items_count')}</div>
+                <div class="text-xs text-muted tabular-nums mt-0.5">{(pl.tracks || []).length} {$t('items_count')}</div>
               </div>
               <div class="shrink-0 w-5 h-5 rounded-md flex items-center justify-center border {isIn ? 'bg-crimson-500 border-crimson-500 text-white' : 'border-white/20 text-transparent'}">
                 <svg class="w-3.5 h-3.5 fill-none stroke-current stroke-[2.5]" viewBox="0 0 24 24">
@@ -100,7 +102,8 @@
 
       <!-- Create New Playlist button -->
       <button
-        class="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-dashed border-white/20 hover:border-crimson-500/50 hover:bg-crimson-500/[0.06] text-xs font-medium text-zinc-300 hover:text-white transition cursor-pointer"
+        type="button"
+        class="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg bg-surface-elevated hover:bg-surface-highlight text-xs font-medium text-zinc-200 hover:text-white transition-colors cursor-pointer"
         on:click={handleCreateNew}
       >
         <svg class="w-4 h-4 text-crimson-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">

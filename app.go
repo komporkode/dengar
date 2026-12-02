@@ -37,6 +37,8 @@ type App struct {
 	recCacheMutex    sync.Mutex
 	cachedRec        []backend.SearchResultItem
 	lastRecFetch     time.Time
+	homeFlight       *backend.SingleFlightGroup
+	homeSearchFn     func(query, filterType string) (*backend.SearchResponse, error)
 }
 
 // HomeData holds sections for the personalized home feed.
@@ -92,7 +94,7 @@ func NewApp() *App {
 		audioCacheMgr.SetPinnedFunc(storageSvc.GetPinnedTrackIDs)
 	}
 	discordSvc := backend.NewDiscordService("")
-	playlistImportSvc := backend.NewPlaylistImportService()
+	playlistImportSvc := backend.NewPlaylistImportServiceWithDeps(pool, searchSvc.Search)
 
 	app := &App{
 		search:           searchSvc,
@@ -101,6 +103,7 @@ func NewApp() *App {
 		audioCache:       audioCacheMgr,
 		discord:          discordSvc,
 		playlistImporter: playlistImportSvc,
+		homeFlight:       backend.NewSingleFlightGroup(),
 	}
 	globalApp = app
 	return app
@@ -126,6 +129,14 @@ func (a *App) Search(query string, filterType string) (*backend.SearchResponse, 
 // SearchMore fetches subsequent pages of tracks using the continuation token.
 func (a *App) SearchMore(continuationToken string) (*backend.SearchResponse, error) {
 	return a.search.SearchMore(continuationToken)
+}
+
+// GetSearchSuggestions returns fast YouTube autocomplete suggestions for live search.
+func (a *App) GetSearchSuggestions(query string) ([]string, error) {
+	if a.search == nil {
+		return []string{}, nil
+	}
+	return a.search.GetSuggestions(query)
 }
 
 // ReloadInstances forces failover rotation of active instances and triggers background refresh from registries.
@@ -206,6 +217,43 @@ func (a *App) GetStream(videoID string, forceRefresh bool, quality string) (*bac
 	}
 
 	return res, nil
+}
+
+// PreloadTrack resolves a track and queues a background disk-cache download so upcoming tracks play gaplessly.
+func (a *App) PreloadTrack(videoID string, quality string) error {
+	vid := strings.TrimSpace(videoID)
+	if vid == "" {
+		return nil
+	}
+	if quality == "" {
+		quality = "saver"
+	}
+	if a.audioCache != nil {
+		if _, _, ok := a.audioCache.Get(vid); ok {
+			return nil
+		}
+	}
+	if a.resolver == nil {
+		return nil
+	}
+
+	res, err := a.resolver.Resolve(vid, false, quality)
+	if err != nil || res == nil || res.AudioURL == "" {
+		return err
+	}
+
+	if a.audioCache != nil {
+		a.audioCache.SetPendingMeta(vid, backend.AudioCacheMeta{
+			VideoID:      vid,
+			Title:        res.Title,
+			Artist:       res.Artist,
+			ThumbnailURL: res.Thumbnail,
+			Duration:     res.Duration,
+			Format:       res.Format,
+		})
+		a.audioCache.QueueBackgroundCacheWithThumb(vid, res.AudioURL, res.Title, res.Artist, res.Duration, res.Format, res.Thumbnail)
+	}
+	return nil
 }
 
 // GetPrimaryServerProvider returns the current active server provider in Smart Server Mode ("invidious" or "piped").
@@ -446,6 +494,22 @@ func (a *App) RemoveTrackFromPlaylist(playlistID string, trackID string) error {
 	return a.storage.RemoveTrackFromPlaylist(playlistID, trackID)
 }
 
+// ReorderPlaylistTracks persists a new track ordering for a playlist.
+func (a *App) ReorderPlaylistTracks(playlistID string, trackIDs []string) error {
+	if a.storage == nil {
+		return fmt.Errorf("storage service unavailable")
+	}
+	return a.storage.ReorderPlaylistTracks(playlistID, trackIDs)
+}
+
+// RemoveTracksFromPlaylist removes multiple tracks from a playlist in one atomic write.
+func (a *App) RemoveTracksFromPlaylist(playlistID string, trackIDs []string) error {
+	if a.storage == nil {
+		return fmt.Errorf("storage service unavailable")
+	}
+	return a.storage.RemoveTracksFromPlaylist(playlistID, trackIDs)
+}
+
 // ExportPlaylist exports a playlist as a portable Base64 share code.
 func (a *App) ExportPlaylist(playlistID string) (string, error) {
 	if a.storage == nil {
@@ -594,16 +658,20 @@ func (a *App) GetOfflineTracks() ([]backend.SearchResultItem, error) {
 
 // SaveTrackOffline saves a track permanently for offline listening and downloads its stream.
 func (a *App) SaveTrackOffline(item backend.SearchResultItem) error {
-	if a.storage != nil {
-		_ = a.storage.PinTrackOffline(item)
-	}
-
 	if a.audioCache == nil {
 		return fmt.Errorf("layanan cache audio tidak tersedia")
 	}
 
-	// If already in cache, nothing more to download
+	// If already in cache, just ensure pinned & thumbnail cached
 	if _, _, ok := a.audioCache.Get(item.ID); ok {
+		if a.storage != nil {
+			_ = a.storage.PinTrackOffline(item)
+		}
+		if item.ThumbnailURL != "" {
+			go func() {
+				_ = a.audioCache.CacheThumbnail(item.ID, item.ThumbnailURL)
+			}()
+		}
 		return nil
 	}
 
@@ -611,26 +679,27 @@ func (a *App) SaveTrackOffline(item backend.SearchResultItem) error {
 		return fmt.Errorf("layanan streaming tidak tersedia")
 	}
 
-	// Trigger stream resolution and cache download in background
-	go func() {
-		// Immediately cache thumbnail for offline view
-		if a.audioCache != nil {
-			_ = a.audioCache.CacheThumbnail(item.ID, item.ThumbnailURL)
-		}
+	res, err := a.resolver.Resolve(item.ID, false, "high")
+	if err != nil || res == nil || res.AudioURL == "" {
+		return fmt.Errorf("gagal mendapatkan stream audio untuk disimpan offline")
+	}
 
-		res, err := a.resolver.Resolve(item.ID, false, "high")
-		if err == nil && res != nil && res.AudioURL != "" {
-			a.audioCache.SetPendingMeta(item.ID, backend.AudioCacheMeta{
-				VideoID:      item.ID,
-				Title:        item.Title,
-				Artist:       item.UploaderName,
-				ThumbnailURL: item.ThumbnailURL,
-				Duration:     item.Duration,
-				Format:       res.Format,
-			})
-			a.audioCache.QueueBackgroundCacheWithThumb(item.ID, res.AudioURL, item.Title, item.UploaderName, item.Duration, res.Format, item.ThumbnailURL)
-		}
-	}()
+	a.audioCache.SetPendingMeta(item.ID, backend.AudioCacheMeta{
+		VideoID:      item.ID,
+		Title:        item.Title,
+		Artist:       item.UploaderName,
+		ThumbnailURL: item.ThumbnailURL,
+		Duration:     item.Duration,
+		Format:       res.Format,
+	})
+
+	if err := a.audioCache.DownloadAndCommitSync(item.ID, res.AudioURL, item.Title, item.UploaderName, item.Duration, res.Format, item.ThumbnailURL); err != nil {
+		return fmt.Errorf("gagal mengunduh audio offline: %w", err)
+	}
+
+	if a.storage != nil {
+		_ = a.storage.PinTrackOffline(item)
+	}
 
 	return nil
 }
@@ -685,89 +754,124 @@ func (a *App) RefreshHomeData() (*HomeData, error) {
 }
 
 func (a *App) getHomeDataInternal(forceRefresh bool) (*HomeData, error) {
-	result := &HomeData{
-		TopPlayed:   []backend.SearchResultItem{},
-		Recommended: []backend.SearchResultItem{},
-	}
 	if a.storage == nil {
-		return result, nil
+		return &HomeData{
+			TopPlayed:   []backend.SearchResultItem{},
+			Recommended: []backend.SearchResultItem{},
+		}, nil
 	}
 
-	// TopPlayed is 100% local from disk
-	top := a.storage.GetTopPlayed(8)
-	result.TopPlayed = top
-
-	// Check recommendation in-memory cache (30-minute TTL, can be refreshed manually)
+	// Deduplicate concurrent HomeSections / ForYouView requests
 	a.recCacheMutex.Lock()
-	if !forceRefresh && len(a.cachedRec) > 0 && time.Since(a.lastRecFetch) < 30*time.Minute {
-		result.Recommended = a.cachedRec
-		a.recCacheMutex.Unlock()
-		return result, nil
+	if a.homeFlight == nil {
+		a.homeFlight = backend.NewSingleFlightGroup()
 	}
+	flight := a.homeFlight
 	a.recCacheMutex.Unlock()
 
-	userData, _ := a.storage.Load()
-	artistMap := make(map[string]int)
-
-	// 1. Top Played: heaviest weight (+3 per track)
-	for _, item := range top {
-		if item.UploaderName != "" {
-			artistMap[item.UploaderName] += 3
-		}
+	flightKey := "home"
+	if forceRefresh {
+		flightKey = "home:refresh"
 	}
 
-	// 2. Favorites: high affinity (+2 per favorited track)
-	if userData != nil {
-		for _, item := range userData.Favorites {
+	val, err := flight.Do(flightKey, func() (interface{}, error) {
+		result := &HomeData{
+			TopPlayed:   a.storage.GetTopPlayed(8),
+			Recommended: []backend.SearchResultItem{},
+		}
+
+		// Check recommendation in-memory cache (30-minute TTL, can be refreshed manually)
+		a.recCacheMutex.Lock()
+		if !forceRefresh && len(a.cachedRec) > 0 && time.Since(a.lastRecFetch) < 30*time.Minute {
+			result.Recommended = a.cachedRec
+			a.recCacheMutex.Unlock()
+			return result, nil
+		}
+		a.recCacheMutex.Unlock()
+
+		searchFn := a.homeSearchFn
+		if searchFn == nil && a.search != nil {
+			searchFn = a.search.Search
+		}
+		if searchFn == nil {
+			if len(result.TopPlayed) == 0 {
+				return nil, fmt.Errorf("layanan pencarian tidak tersedia")
+			}
+			return result, nil
+		}
+
+		userData, _ := a.storage.Load()
+		artistMap := make(map[string]int)
+
+		// 1. Top Played: heaviest weight (+3 per track)
+		for _, item := range result.TopPlayed {
 			if item.UploaderName != "" {
-				artistMap[item.UploaderName] += 2
+				artistMap[item.UploaderName] += 3
 			}
 		}
 
-		// 3. Recent History: (+1 for most recent tracks)
-		for i, item := range userData.History {
-			if item.UploaderName != "" && i < 10 {
-				artistMap[item.UploaderName] += 1
+		// 2. Favorites: high affinity (+2 per favorited track)
+		if userData != nil {
+			for _, item := range userData.Favorites {
+				if item.UploaderName != "" {
+					artistMap[item.UploaderName] += 2
+				}
+			}
+
+			// 3. Recent History: (+1 for most recent tracks)
+			for i, item := range userData.History {
+				if item.UploaderName != "" && i < 10 {
+					artistMap[item.UploaderName] += 1
+				}
 			}
 		}
-	}
 
-	// Sort artists by affinity score descending (highest affinity first)
-	type scoredArtist struct {
-		name  string
-		score int
-	}
-	var scoredList []scoredArtist
-	for name, score := range artistMap {
-		scoredList = append(scoredList, scoredArtist{name: name, score: score})
-	}
-	sort.Slice(scoredList, func(i, j int) bool {
-		return scoredList[i].score > scoredList[j].score
+		// Sort artists by affinity score descending (highest affinity first)
+		type scoredArtist struct {
+			name  string
+			score int
+		}
+		var scoredList []scoredArtist
+		for name, score := range artistMap {
+			scoredList = append(scoredList, scoredArtist{name: name, score: score})
+		}
+		sort.Slice(scoredList, func(i, j int) bool {
+			return scoredList[i].score > scoredList[j].score
+		})
+
+		var topArtists []string
+		for i := 0; i < len(scoredList) && i < 6; i++ {
+			topArtists = append(topArtists, scoredList[i].name)
+		}
+
+		seenIDs := make(map[string]bool)
+		for _, item := range result.TopPlayed {
+			seenIDs[item.ID] = true
+		}
+
+		recTracks := buildRecommendedTracks(topArtists, searchFn, seenIDs)
+
+		if len(recTracks) > 0 {
+			a.recCacheMutex.Lock()
+			a.cachedRec = recTracks
+			a.lastRecFetch = time.Now()
+			a.recCacheMutex.Unlock()
+		} else if len(result.TopPlayed) == 0 {
+			return nil, fmt.Errorf("gagal memuat rekomendasi lagu dari server")
+		}
+
+		result.Recommended = recTracks
+		return result, nil
 	})
 
-	var topArtists []string
-	for i := 0; i < len(scoredList) && i < 6; i++ {
-		topArtists = append(topArtists, scoredList[i].name)
+	if err != nil {
+		return nil, err
 	}
-
-	seenIDs := make(map[string]bool)
-	for _, item := range top {
-		seenIDs[item.ID] = true
-	}
-
-	recTracks := buildRecommendedTracks(topArtists, a.search.Search, seenIDs)
-
-	a.recCacheMutex.Lock()
-	a.cachedRec = recTracks
-	a.lastRecFetch = time.Now()
-	a.recCacheMutex.Unlock()
-
-	result.Recommended = recTracks
-	return result, nil
+	return val.(*HomeData), nil
 }
 
 // buildRecommendedTracks builds a diverse, interleaved multi-artist FYP recommendation feed.
-// It limits each artist to at most 2 tracks, fetches mixes/related tracks, and shuffles the result.
+// It limits each artist to at most 2 tracks, fetches mixes/related tracks concurrently, and shuffles the result.
 func buildRecommendedTracks(
 	topArtists []string,
 	searchFn func(query, filterType string) (*backend.SearchResponse, error),
@@ -782,54 +886,73 @@ func buildRecommendedTracks(
 		items  []backend.SearchResultItem
 	}
 
-	var pools []artistPool
 	maxArtists := 6
 	if len(topArtists) < maxArtists {
 		maxArtists = len(topArtists)
 	}
 
+	fetchPoolsConcurrently := func(queries []string, labels []string, maxPerPool int) []artistPool {
+		if len(queries) == 0 {
+			return nil
+		}
+		raw := make([]artistPool, len(queries))
+		sem := make(chan struct{}, 4)
+		var wg sync.WaitGroup
+
+		for i, q := range queries {
+			wg.Add(1)
+			go func(idx int, query, label string) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+
+				resp, err := searchFn(query, "music")
+				if err == nil && resp != nil && len(resp.Items) > 0 {
+					var valid []backend.SearchResultItem
+					for _, item := range resp.Items {
+						if !seenIDs[item.ID] && backend.IsMusicTrack(item.Title, item.UploaderName, item.Duration, "") {
+							valid = append(valid, item)
+							if len(valid) >= maxPerPool {
+								break
+							}
+						}
+					}
+					if len(valid) > 0 {
+						raw[idx] = artistPool{artist: label, items: valid}
+					}
+				}
+			}(i, q, labels[i])
+		}
+		wg.Wait()
+
+		var out []artistPool
+		for _, p := range raw {
+			if len(p.items) > 0 {
+				out = append(out, p)
+			}
+		}
+		return out
+	}
+
+	var artistQueries []string
+	var artistLabels []string
 	for i := 0; i < maxArtists; i++ {
 		artist := topArtists[i]
 		query := artist
 		if i%2 == 1 {
 			query = artist + " lagu"
 		}
-		resp, err := searchFn(query, "music")
-		if err == nil && resp != nil && len(resp.Items) > 0 {
-			var valid []backend.SearchResultItem
-			for _, item := range resp.Items {
-				if !seenIDs[item.ID] && backend.IsMusicTrack(item.Title, item.UploaderName, item.Duration, "") {
-					valid = append(valid, item)
-					if len(valid) >= 4 {
-						break
-					}
-				}
-			}
-			if len(valid) > 0 {
-				pools = append(pools, artistPool{artist: artist, items: valid})
-			}
-		}
+		artistQueries = append(artistQueries, query)
+		artistLabels = append(artistLabels, artist)
 	}
+	pools := fetchPoolsConcurrently(artistQueries, artistLabels, 4)
 
 	// Cold-start fallback if user has few or no artists
 	if len(pools) < 3 {
 		fallbacks := []string{"Top Hits Indonesia", "Viral Music Hits", "Lagu Populer Indonesia", "Indie Music Indonesia"}
-		for _, q := range fallbacks {
-			resp, err := searchFn(q, "music")
-			if err == nil && resp != nil && len(resp.Items) > 0 {
-				var valid []backend.SearchResultItem
-				for _, item := range resp.Items {
-					if !seenIDs[item.ID] && backend.IsMusicTrack(item.Title, item.UploaderName, item.Duration, "") {
-						valid = append(valid, item)
-						if len(valid) >= 3 {
-							break
-						}
-					}
-				}
-				if len(valid) > 0 {
-					pools = append(pools, artistPool{artist: q, items: valid})
-				}
-			}
+		fbPools := fetchPoolsConcurrently(fallbacks, fallbacks, 3)
+		for _, p := range fbPools {
+			pools = append(pools, p)
 			if len(pools) >= 5 {
 				break
 			}
@@ -934,7 +1057,7 @@ func isVersionNewer(candidate, current string) bool {
 
 // CheckForUpdates checks GitHub releases API for newer version of Dengerin.
 func (a *App) CheckForUpdates() (*UpdateInfo, error) {
-	const currentVersion = "v1.4.1"
+	const currentVersion = "v1.5.0"
 	client := &http.Client{Timeout: 6 * time.Second}
 	req, err := http.NewRequest("GET", "https://api.github.com/repos/komporkode/dengar/releases/latest", nil)
 	if err != nil {

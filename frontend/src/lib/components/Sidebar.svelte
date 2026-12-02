@@ -89,7 +89,7 @@
       >
         <!-- Logo Box (Click to toggle collapse) -->
         <button
-          class="w-10 h-10 rounded-xl bg-gradient-to-tr from-crimson-600 via-crimson-500 to-rose-400 flex items-center justify-center shadow-lg shadow-crimson-500/25 shrink-0 cursor-pointer hover:scale-105 active:scale-95 transition-all mx-auto"
+          class="w-9 h-9 rounded-lg bg-crimson-500 hover:bg-crimson-400 flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-colors mx-auto"
           on:click={toggleSidebar}
           on:mouseenter={(e) =>
             showTooltip(
@@ -121,19 +121,9 @@
             ? 'max-w-0 opacity-0 -translate-x-2 pointer-events-none'
             : 'max-w-[140px] opacity-100 translate-x-0 ml-3'}"
         >
-          <div class="flex items-center gap-1.5 leading-none">
-            <span
-              class="font-extrabold text-base tracking-tight text-white truncate"
-              >Dengerin</span
-            >
-            <span
-              class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-crimson-500/20 border border-crimson-500/30 text-crimson-400 uppercase tracking-widest shrink-0"
-              >Hi-Fi</span
-            >
-          </div>
           <span
-            class="text-[10px] text-zinc-400 font-medium leading-tight truncate block mt-0.5"
-            >Pemutar Musik Hi-Fi</span
+            class="font-bold text-base tracking-tight text-white truncate block"
+            >Dengerin</span
           >
         </div>
       </div>
@@ -145,7 +135,7 @@
           : 'max-w-8 opacity-100'}"
       >
         <button
-          class="p-1.5 rounded-xl text-zinc-400 hover:text-white hover:bg-white/[0.08] transition active:scale-90 cursor-pointer shrink-0"
+          class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-surface-elevated transition active:scale-90 cursor-pointer shrink-0"
           on:click={toggleSidebar}
           title={$t("sidebar_collapse")}
           aria-label={$t("sidebar_collapse")}
@@ -172,7 +162,7 @@
           ? 'max-h-0 opacity-0 -translate-x-2 pointer-events-none my-0'
           : 'max-h-6 opacity-100 translate-x-0 px-2.5 mb-1'}"
       >
-        <p class="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
+        <p class="text-xs font-medium text-muted">
           {$t("section_browse")}
         </p>
       </div>
@@ -184,10 +174,10 @@
         <button
           class="{$isSidebarCollapsed
             ? 'w-10 h-10 p-0 justify-center'
-            : 'w-full h-10 px-2.5 justify-start'} flex items-center rounded-xl text-sm font-medium transition-colors duration-200 cursor-pointer relative {activeTab ===
+            : 'w-full h-9 px-2.5 justify-start'} flex items-center rounded-lg text-sm font-medium transition-colors duration-150 cursor-pointer relative {activeTab ===
           'search'
-            ? 'bg-white/[0.1] text-white shadow-sm border border-white/[0.08]'
-            : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] border border-transparent'}"
+            ? 'bg-surface-highlight text-white'
+            : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface-elevated'}"
           on:click={() => setTab("search")}
           on:mouseenter={(e) => showTooltip(e, $t("nav_explore"))}
           on:mouseleave={hideTooltip}
@@ -225,10 +215,10 @@
         <button
           class="{$isSidebarCollapsed
             ? 'w-10 h-10 p-0 justify-center'
-            : 'w-full h-10 px-2.5 justify-start'} flex items-center rounded-xl text-sm font-medium transition-colors duration-200 cursor-pointer relative {activeTab ===
+            : 'w-full h-9 px-2.5 justify-start'} flex items-center rounded-lg text-sm font-medium transition-colors duration-150 cursor-pointer relative {activeTab ===
           'foryou'
-            ? 'bg-white/[0.1] text-white shadow-sm border border-white/[0.08]'
-            : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] border border-transparent'}"
+            ? 'bg-surface-highlight text-white'
+            : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface-elevated'}"
           on:click={() => setTab("foryou")}
           on:mouseenter={(e) => showTooltip(e, $t("nav_foryou"))}
           on:mouseleave={hideTooltip}
@@ -268,7 +258,7 @@
           ? 'max-h-0 opacity-0 -translate-x-2 pointer-events-none my-0'
           : 'max-h-6 opacity-100 translate-x-0 px-2.5 mb-1'}"
       >
-        <p class="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
+        <p class="text-xs font-medium text-muted">
           {$t("section_collection")}
         </p>
       </div>
@@ -280,10 +270,10 @@
         <button
           class="{$isSidebarCollapsed
             ? 'w-10 h-10 p-0 justify-center'
-            : 'w-full h-10 px-2.5 justify-start'} flex items-center rounded-xl text-sm font-medium transition-colors duration-200 cursor-pointer relative {activeTab ===
+            : 'w-full h-9 px-2.5 justify-start'} flex items-center rounded-lg text-sm font-medium transition-colors duration-150 cursor-pointer relative {activeTab ===
           'favorites'
-            ? 'bg-white/[0.1] text-white shadow-sm border border-white/[0.08]'
-            : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] border border-transparent'}"
+            ? 'bg-surface-highlight text-white'
+            : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface-elevated'}"
           on:click={() => setTab("favorites")}
           on:mouseenter={(e) =>
             showTooltip(
@@ -298,7 +288,7 @@
             <svg
               class="w-4 h-4 {activeTab === 'favorites'
                 ? 'fill-crimson-500 text-crimson-500'
-                : 'text-zinc-400 group-hover:text-crimson-400'} transition"
+                : 'text-zinc-400'} transition"
               fill="none"
               stroke="currentColor"
               stroke-width="2"
@@ -318,7 +308,7 @@
             <span class="truncate">{$t("nav_favorites")}</span>
             {#if favCount > 0}
               <span
-                class="ml-auto text-xs bg-white/[0.06] text-zinc-300 px-2 py-0.5 rounded-full font-mono shrink-0"
+                class="ml-auto text-xs text-muted tabular-nums shrink-0"
                 >{favCount}</span
               >
             {/if}
@@ -333,10 +323,10 @@
         <button
           class="{$isSidebarCollapsed
             ? 'w-10 h-10 p-0 justify-center'
-            : 'w-full h-10 px-2.5 justify-start'} flex items-center rounded-xl text-sm font-medium transition-colors duration-200 cursor-pointer relative {activeTab ===
+            : 'w-full h-9 px-2.5 justify-start'} flex items-center rounded-lg text-sm font-medium transition-colors duration-150 cursor-pointer relative {activeTab ===
           'history'
-            ? 'bg-white/[0.1] text-white shadow-sm border border-white/[0.08]'
-            : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] border border-transparent'}"
+            ? 'bg-surface-highlight text-white'
+            : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface-elevated'}"
           on:click={() => setTab("history")}
           on:mouseenter={(e) =>
             showTooltip(
@@ -351,7 +341,7 @@
             <svg
               class="w-4 h-4 {activeTab === 'history'
                 ? 'text-crimson-400'
-                : 'text-zinc-400 group-hover:text-zinc-200'} transition"
+                : 'text-zinc-400'} transition"
               fill="none"
               stroke="currentColor"
               stroke-width="2"
@@ -370,7 +360,7 @@
             <span class="truncate">{$t("nav_history")}</span>
             {#if histCount > 0}
               <span
-                class="ml-auto text-xs bg-white/[0.06] text-zinc-300 px-2 py-0.5 rounded-full font-mono shrink-0"
+                class="ml-auto text-xs text-muted tabular-nums shrink-0"
                 >{histCount}</span
               >
             {/if}
@@ -385,10 +375,10 @@
         <button
           class="{$isSidebarCollapsed
             ? 'w-10 h-10 p-0 justify-center'
-            : 'w-full h-10 px-2.5 justify-start'} flex items-center rounded-xl text-sm font-medium transition-colors duration-200 cursor-pointer relative {activeTab ===
+            : 'w-full h-9 px-2.5 justify-start'} flex items-center rounded-lg text-sm font-medium transition-colors duration-150 cursor-pointer relative {activeTab ===
           'offline'
-            ? 'bg-white/[0.1] text-white shadow-sm border border-white/[0.08]'
-            : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] border border-transparent'}"
+            ? 'bg-surface-highlight text-white'
+            : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface-elevated'}"
           on:click={() => setTab("offline")}
           on:mouseenter={(e) => showTooltip(e, $t("nav_offline"))}
           on:mouseleave={hideTooltip}
@@ -400,7 +390,7 @@
             <svg
               class="w-4 h-4 {activeTab === 'offline'
                 ? 'text-crimson-400'
-                : 'text-zinc-400 group-hover:text-zinc-200'} transition"
+                : 'text-zinc-400'} transition"
               fill="none"
               stroke="currentColor"
               stroke-width="2"
@@ -423,20 +413,18 @@
       </div>
 
       <!-- Playlists Section -->
-      <div class="pt-2">
+      <div class="pt-3">
         <div
           class="flex items-center justify-between sidebar-text-transition overflow-hidden whitespace-nowrap {$isSidebarCollapsed
             ? 'max-h-0 opacity-0 -translate-x-2 pointer-events-none my-0'
             : 'max-h-6 opacity-100 translate-x-0 px-2.5 mb-1.5'}"
         >
-          <p
-            class="text-[10px] font-bold text-zinc-400 uppercase tracking-wider"
-          >
+          <p class="text-xs font-medium text-muted">
             {$t("section_playlists")}
           </p>
           <div class="flex items-center gap-1">
             <button
-              class="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.08] transition cursor-pointer"
+              class="p-1 rounded-md text-zinc-400 hover:text-white hover:bg-surface-elevated transition cursor-pointer"
               on:click={() => openImportPlaylistModal()}
               title={$t("import_playlist")}
               aria-label={$t("import_playlist")}
@@ -454,7 +442,7 @@
               </svg>
             </button>
             <button
-              class="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.08] transition cursor-pointer"
+              class="p-1 rounded-md text-zinc-400 hover:text-white hover:bg-surface-elevated transition cursor-pointer"
               on:click={() => openCreatePlaylistModal()}
               title={$t("create_playlist")}
               aria-label={$t("create_playlist")}
@@ -476,7 +464,7 @@
         {#if $isSidebarCollapsed}
           <div class="flex justify-center w-full py-1">
             <button
-              class="w-10 h-10 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] text-zinc-400 hover:text-white border border-dashed border-white/10 hover:border-crimson-500/50 flex items-center justify-center transition-all cursor-pointer shadow-xs active:scale-95"
+              class="w-10 h-10 rounded-lg bg-surface-elevated hover:bg-surface-highlight text-zinc-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer active:scale-95"
               on:click={() => openCreatePlaylistModal()}
               on:mouseenter={(e) => showTooltip(e, $t("create_playlist"))}
               on:mouseleave={hideTooltip}
@@ -506,10 +494,10 @@
               <button
                 class="{$isSidebarCollapsed
                   ? 'w-10 h-10 p-0 justify-center'
-                  : 'w-full h-10 px-2.5 justify-start'} flex items-center rounded-xl text-xs font-medium transition-colors duration-200 cursor-pointer relative {activeTab ===
+                  : 'w-full h-9 px-2.5 justify-start'} flex items-center rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer relative {activeTab ===
                   'playlist' && $activePlaylistId === pl.id
-                  ? 'bg-white/[0.1] text-white shadow-sm border border-white/[0.08]'
-                  : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] border border-transparent'}"
+                  ? 'bg-surface-highlight text-white'
+                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface-elevated'}"
                 on:click={() => selectPlaylist(pl.id)}
                 on:mouseenter={(e) =>
                   showTooltip(
@@ -527,7 +515,7 @@
                     class="w-4 h-4 {activeTab === 'playlist' &&
                     $activePlaylistId === pl.id
                       ? 'text-crimson-400'
-                      : 'text-zinc-500'}"
+                      : 'text-muted'}"
                     fill="none"
                     stroke="currentColor"
                     stroke-width="2"
@@ -547,7 +535,7 @@
                   <span class="truncate">{pl.name}</span>
                   {#if (pl.tracks || []).length > 0}
                     <span
-                      class="ml-auto text-[10px] text-zinc-500 font-mono shrink-0"
+                      class="ml-auto text-xs text-muted tabular-nums shrink-0"
                       >{(pl.tracks || []).length}</span
                     >
                   {/if}
@@ -562,7 +550,7 @@
 
   <!-- Bottom Sidebar: Clean Settings trigger button -->
   <div
-    class="border-t border-white/[0.06] bg-[#0E1017] {$isSidebarCollapsed
+    class="border-t border-white/[0.06] bg-surface {$isSidebarCollapsed
       ? 'p-2 flex justify-center'
       : 'p-3'} relative overflow-visible"
   >
@@ -572,10 +560,10 @@
       <button
         class="{$isSidebarCollapsed
           ? 'w-10 h-10 p-0 justify-center'
-          : 'w-full h-10 px-2.5 justify-start'} flex items-center rounded-xl text-sm font-medium transition-colors cursor-pointer {activeTab ===
+          : 'w-full h-9 px-2.5 justify-start'} flex items-center rounded-lg text-sm font-medium transition-colors cursor-pointer {activeTab ===
         'settings'
-          ? 'bg-crimson-500/15 border border-crimson-500/30 text-white shadow-xs'
-          : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05] border border-transparent hover:border-white/[0.06]'}"
+          ? 'bg-surface-highlight text-white'
+          : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface-elevated'}"
         on:click={() => setTab("settings")}
         on:mouseenter={(e) => showTooltip(e, $t("settings_title"))}
         on:mouseleave={hideTooltip}
@@ -583,9 +571,9 @@
       >
         <div class="w-5 h-5 flex items-center justify-center shrink-0">
           <svg
-            class="w-4.5 h-4.5 {activeTab === 'settings'
-              ? 'text-crimson-400 rotate-45'
-              : 'text-zinc-400 group-hover:text-crimson-400 group-hover:rotate-45'} transition duration-200 shrink-0"
+            class="w-4 h-4 {activeTab === 'settings'
+              ? 'text-crimson-400'
+              : 'text-zinc-400'} transition duration-200 shrink-0"
             fill="none"
             stroke="currentColor"
             stroke-width="2"
@@ -611,22 +599,18 @@
     </div>
   </div>
 
-  <!-- High-contrast fixed tooltip overlay for collapsed mode (never clipped by overflow) -->
+  <!-- Solid matte tooltip overlay for collapsed mode -->
   {#if $isSidebarCollapsed && activeTooltip}
     <div
-      class="fixed z-[9999] pointer-events-none px-2.5 py-1.5 rounded-xl bg-[#161824]/95 border border-white/10 text-xs font-semibold text-white whitespace-nowrap shadow-2xl backdrop-blur-md flex items-center gap-1.5 -translate-y-1/2 animate-scale-in"
+      class="fixed z-[9999] pointer-events-none px-2.5 py-1.5 rounded-lg bg-surface-elevated border border-white/[0.08] text-xs font-medium text-white whitespace-nowrap shadow-xl flex items-center gap-1.5 -translate-y-1/2 animate-scale-in"
       style="top: {activeTooltip.top}px; left: {activeTooltip.left}px;"
     >
       <span>{activeTooltip.text}</span>
       {#if activeTooltip.badge}
-        <span
-          class="text-[10px] bg-crimson-500/20 text-crimson-300 px-1.5 py-0.5 rounded-full font-mono"
-          >{activeTooltip.badge}</span
-        >
+        <span class="text-xs text-crimson-400 tabular-nums font-semibold">
+          {activeTooltip.badge}
+        </span>
       {/if}
-      <span
-        class="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-[#161824]/95"
-      ></span>
     </div>
   {/if}
 </aside>

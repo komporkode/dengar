@@ -182,6 +182,17 @@ function createQueueStore() {
       const newItems = [...s.items]
       newItems.splice(insertIdx, 0, track)
 
+      if (s.isShuffle) {
+        const newShuffleOrder = generateShuffleOrder(newItems.length, insertIdx)
+        return {
+          ...s,
+          items: newItems,
+          currentIndex: insertIdx,
+          shuffleOrder: newShuffleOrder,
+          shufflePointer: 0,
+        }
+      }
+
       return {
         ...s,
         items: newItems,
@@ -208,6 +219,17 @@ function createQueueStore() {
       const newItems = [...s.items]
       newItems.splice(insertIdx, 0, track)
 
+      if (s.isShuffle && s.shuffleOrder.length > 0) {
+        const adjusted = s.shuffleOrder.map(idx => (idx >= insertIdx ? idx + 1 : idx))
+        const nextPtr = Math.min(adjusted.length, Math.max(0, s.shufflePointer + 1))
+        adjusted.splice(nextPtr, 0, insertIdx)
+        return {
+          ...s,
+          items: newItems,
+          shuffleOrder: adjusted,
+        }
+      }
+
       return {
         ...s,
         items: newItems,
@@ -225,13 +247,25 @@ function createQueueStore() {
       const [moved] = newItems.splice(fromIndex, 1)
       newItems.splice(toIndex, 0, moved)
 
-      let newCurrentIndex = s.currentIndex
-      if (s.currentIndex === fromIndex) {
-        newCurrentIndex = toIndex
-      } else if (fromIndex < s.currentIndex && toIndex >= s.currentIndex) {
-        newCurrentIndex--
-      } else if (fromIndex > s.currentIndex && toIndex <= s.currentIndex) {
-        newCurrentIndex++
+      const remapIndex = (idx: number): number => {
+        if (idx === fromIndex) return toIndex
+        if (fromIndex < idx && toIndex >= idx) return idx - 1
+        if (fromIndex > idx && toIndex <= idx) return idx + 1
+        return idx
+      }
+
+      const newCurrentIndex = s.currentIndex >= 0 ? remapIndex(s.currentIndex) : -1
+
+      if (s.isShuffle && s.shuffleOrder.length > 0) {
+        const newShuffleOrder = s.shuffleOrder.map(remapIndex)
+        const foundPtr = newCurrentIndex >= 0 ? newShuffleOrder.indexOf(newCurrentIndex) : -1
+        return {
+          ...s,
+          items: newItems,
+          currentIndex: newCurrentIndex,
+          shuffleOrder: newShuffleOrder,
+          shufflePointer: foundPtr !== -1 ? foundPtr : s.shufflePointer,
+        }
       }
 
       return {
@@ -433,6 +467,70 @@ function createQueueStore() {
     update(s => ({ ...s, isDrawerOpen: open !== undefined ? open : !s.isDrawerOpen }))
   }
 
+  function peekUpcoming(count: number): SearchResultItem[] {
+    const s = get({ subscribe })
+    if (count <= 0 || s.items.length === 0 || s.repeatMode === 'one') return []
+
+    const out: SearchResultItem[] = []
+    if (s.isShuffle && s.items.length > 1 && s.shuffleOrder.length > 0) {
+      for (let offset = 1; offset <= count; offset++) {
+        let ptr = s.shufflePointer + offset
+        if (ptr >= s.shuffleOrder.length) {
+          if (s.repeatMode === 'all') {
+            ptr = ptr % s.shuffleOrder.length
+          } else {
+            break
+          }
+        }
+        const item = s.items[s.shuffleOrder[ptr]]
+        if (item) out.push(item)
+      }
+      return out
+    }
+
+    for (let offset = 1; offset <= count; offset++) {
+      let idx = s.currentIndex + offset
+      if (idx >= s.items.length) {
+        if (s.repeatMode === 'all') {
+          idx = idx % s.items.length
+        } else {
+          break
+        }
+      }
+      const item = s.items[idx]
+      if (item) out.push(item)
+    }
+    return out
+  }
+
+  function restoreState(state: {
+    items: SearchResultItem[]
+    currentIndex: number
+    repeatMode: RepeatMode
+    isShuffle: boolean
+  }) {
+    const items = Array.isArray(state.items) ? [...state.items] : []
+    const validIndex = items.length > 0
+      ? Math.max(0, Math.min(state.currentIndex ?? 0, items.length - 1))
+      : -1
+    const repeatMode: RepeatMode = state.repeatMode === 'all' || state.repeatMode === 'one' ? state.repeatMode : 'off'
+    const isShuffle = Boolean(state.isShuffle)
+    const shuffleOrder = isShuffle && items.length > 0
+      ? generateShuffleOrder(items.length, validIndex)
+      : items.map((_, i) => i)
+    const shufflePointer = isShuffle && items.length > 0 ? 0 : validIndex
+
+    set({
+      items,
+      currentIndex: validIndex,
+      repeatMode,
+      isShuffle,
+      shuffleOrder,
+      shufflePointer,
+      isDrawerOpen: false,
+    })
+  }
+
   return {
     subscribe,
     setQueue,
@@ -451,6 +549,8 @@ function createQueueStore() {
     toggleShuffle,
     enableShuffle,
     toggleDrawer,
+    peekUpcoming,
+    restoreState,
   }
 }
 

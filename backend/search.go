@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -18,8 +19,11 @@ type SearchService struct {
 	client       *http.Client
 	innertubeURL string
 	ytmURL       string
+	suggestURL   string
 	cache        *SearchCache
 	flight       *SingleFlightGroup
+	contMu       sync.RWMutex
+	contIsMusic  map[string]bool
 }
 
 // NewSearchService creates a new SearchService instance with bounded search caching.
@@ -37,9 +41,16 @@ func NewSearchService(customPiped, customInvidious []string) *SearchService {
 		},
 		innertubeURL: itURL,
 		ytmURL:       ytmURL,
+		suggestURL:   "https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=",
 		cache:        NewSearchCache(1*time.Hour, 60), // Caps RAM to max 60 queries (~1MB)
 		flight:       NewSingleFlightGroup(),
+		contIsMusic:  make(map[string]bool),
 	}
+}
+
+// SetSuggestURL overrides the YouTube autocomplete endpoint (useful for testing).
+func (s *SearchService) SetSuggestURL(u string) {
+	s.suggestURL = u
 }
 
 // SetInnertubeURL overrides the Innertube API endpoint (useful for testing or custom proxies).
@@ -169,6 +180,61 @@ type innertubeContinuationResponse struct {
 	} `json:"onResponseReceivedCommands"`
 }
 
+// GetSuggestions returns instant YouTube autocomplete suggestions for a partial search query.
+func (s *SearchService) GetSuggestions(query string) ([]string, error) {
+	q := strings.TrimSpace(query)
+	if len([]rune(q)) < 2 || strings.TrimSpace(s.suggestURL) == "" {
+		return []string{}, nil
+	}
+
+	reqURL := s.suggestURL + url.QueryEscape(q)
+	req, err := http.NewRequest(http.MethodGet, reqURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+
+	client := &http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("suggest status: %d", resp.StatusCode)
+	}
+
+	var raw []json.RawMessage
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return nil, err
+	}
+	if len(raw) < 2 {
+		return []string{}, nil
+	}
+
+	var candidates []string
+	if err := json.Unmarshal(raw[1], &candidates); err != nil {
+		return nil, err
+	}
+
+	seen := make(map[string]bool)
+	out := make([]string, 0, 8)
+	for _, c := range candidates {
+		trimmed := strings.TrimSpace(c)
+		lower := strings.ToLower(trimmed)
+		if trimmed == "" || seen[lower] {
+			continue
+		}
+		seen[lower] = true
+		out = append(out, trimmed)
+		if len(out) >= 8 {
+			break
+		}
+	}
+	return out, nil
+}
+
 // Search searches across direct YouTube Innertube first with deduplication and caching, with Piped/Invidious fallback.
 func (s *SearchService) Search(query string, filterType string) (*SearchResponse, error) {
 	q := strings.TrimSpace(query)
@@ -195,6 +261,7 @@ func (s *SearchService) Search(query string, filterType string) (*SearchResponse
 			}
 			if len(filteredItems) > 0 {
 				resp.Items = filteredItems
+				s.rememberContinuationFilter(resp.ContinuationToken, isMusicSearch)
 				s.cache.Set(cacheKey, resp)
 				return resp, nil
 			}
@@ -263,6 +330,30 @@ func (s *SearchService) Search(query string, filterType string) (*SearchResponse
 	return val.(*SearchResponse), nil
 }
 
+func (s *SearchService) rememberContinuationFilter(token string, isMusic bool) {
+	if token == "" {
+		return
+	}
+	s.contMu.Lock()
+	defer s.contMu.Unlock()
+	if s.contIsMusic == nil {
+		s.contIsMusic = make(map[string]bool)
+	}
+	if len(s.contIsMusic) > 200 {
+		s.contIsMusic = make(map[string]bool)
+	}
+	s.contIsMusic[token] = isMusic
+}
+
+func (s *SearchService) isContinuationMusic(token string) bool {
+	s.contMu.RLock()
+	defer s.contMu.RUnlock()
+	if isMusic, ok := s.contIsMusic[token]; ok {
+		return isMusic
+	}
+	return true
+}
+
 // SearchMore loads the next page of search results using a continuation token.
 func (s *SearchService) SearchMore(continuationToken string) (*SearchResponse, error) {
 	tok := strings.TrimSpace(continuationToken)
@@ -270,18 +361,23 @@ func (s *SearchService) SearchMore(continuationToken string) (*SearchResponse, e
 		return &SearchResponse{Items: []SearchResultItem{}}, nil
 	}
 
+	isMusicSearch := s.isContinuationMusic(tok)
+
 	val, err := s.flight.Do("cont:"+tok, func() (interface{}, error) {
 		resp, err := s.searchYouTubeInnertubeContinuation(tok)
 		if err != nil {
 			return nil, err
 		}
-		var filtered []SearchResultItem
-		for _, it := range resp.Items {
-			if IsMusicTrack(it.Title, it.UploaderName, it.Duration, "") {
-				filtered = append(filtered, it)
+		if isMusicSearch {
+			var filtered []SearchResultItem
+			for _, it := range resp.Items {
+				if IsMusicTrack(it.Title, it.UploaderName, it.Duration, "") {
+					filtered = append(filtered, it)
+				}
 			}
+			resp.Items = filtered
 		}
-		resp.Items = filtered
+		s.rememberContinuationFilter(resp.ContinuationToken, isMusicSearch)
 		return resp, nil
 	})
 

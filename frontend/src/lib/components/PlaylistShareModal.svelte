@@ -115,14 +115,14 @@
 
 {#if $sharingPlaylist || $isImportPlaylistOpen}
   <div
-    class="fixed inset-0 bg-black/60 backdrop-blur-md z-50 flex items-center justify-center p-4 select-none"
+    class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 select-none"
     transition:fade={{ duration: 150 }}
     on:click={handleClose}
     role="presentation"
   >
     <!-- svelte-ignore a11y-click-events-have-key-events -->
     <div
-      class="w-full max-w-md bg-[#11131E] border border-white/[0.12] rounded-3xl shadow-2xl p-6 flex flex-col gap-5 overflow-hidden"
+      class="w-full max-w-md bg-surface border border-white/[0.1] rounded-xl shadow-2xl p-6 flex flex-col gap-5 overflow-hidden"
       transition:scale={{ start: 0.95, duration: 180, easing: cubicOut }}
       on:click|stopPropagation
       role="dialog"
@@ -131,7 +131,7 @@
     >
       <div class="flex items-center justify-between border-b border-white/[0.08] pb-3.5">
         <div class="flex items-center gap-2.5">
-          <div class="w-8 h-8 rounded-xl bg-crimson-500/20 text-crimson-400 flex items-center justify-center">
+          <div class="w-8 h-8 rounded-lg bg-crimson-500/15 text-crimson-400 flex items-center justify-center">
             <svg class="w-4 h-4 fill-none stroke-current stroke-2" viewBox="0 0 24 24">
               {#if $sharingPlaylist}
                 <circle cx="18" cy="5" r="3"></circle>
@@ -151,7 +151,8 @@
           </h3>
         </div>
         <button
-          class="text-zinc-400 hover:text-white p-1 rounded-lg hover:bg-white/[0.06] transition cursor-pointer"
+          type="button"
+          class="text-zinc-400 hover:text-white p-1 rounded-md hover:bg-surface-elevated transition cursor-pointer"
           on:click={handleClose}
           aria-label="Tutup"
         >
@@ -166,7 +167,7 @@
         <!-- Export / Share Mode -->
         <div class="flex flex-col gap-4">
           <div>
-            <label class="block text-xs font-semibold text-zinc-300 mb-1.5" for="share-code-input">
+            <label class="block text-xs font-medium text-zinc-300 mb-1.5" for="share-code-input">
               {$t('share_code')}
             </label>
             <div class="relative">
@@ -175,10 +176,11 @@
                 type="text"
                 readonly
                 value={shareCode}
-                class="w-full bg-[#181A24] border border-white/[0.1] rounded-xl px-3.5 py-2.5 text-xs font-mono text-zinc-300 pr-24 focus:outline-none"
+                class="w-full bg-surface-elevated border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-xs text-zinc-300 pr-24 focus:outline-none"
               />
               <button
-                class="absolute right-1.5 top-1.5 bottom-1.5 px-3 bg-crimson-500 hover:bg-crimson-600 text-white rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5"
+                type="button"
+                class="absolute right-1.5 top-1.5 bottom-1.5 px-3 bg-crimson-600 hover:bg-crimson-500 text-white rounded-md text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
                 on:click={handleCopy}
               >
                 {#if isCopied}
@@ -195,7 +197,7 @@
                 {/if}
               </button>
             </div>
-            <p class="text-[11px] text-zinc-400 mt-1.5">
+            <p class="text-xs text-muted mt-1.5">
               {$t('share_code_note')}
             </p>
           </div>
@@ -203,7 +205,8 @@
           <div class="border-t border-white/[0.08] pt-3 flex items-center justify-between">
             <span class="text-xs text-zinc-400">{$t('share_backup_note')}</span>
             <button
-              class="px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-xs font-semibold text-zinc-200 transition cursor-pointer flex items-center gap-2"
+              type="button"
+              class="px-3.5 py-2 rounded-lg bg-surface-elevated hover:bg-surface-highlight text-xs font-semibold text-zinc-200 transition-colors cursor-pointer flex items-center gap-2"
               on:click={handleDownloadJSON}
             >
               <svg class="w-3.5 h-3.5 fill-none stroke-current stroke-2" viewBox="0 0 24 24">
@@ -219,7 +222,7 @@
         <!-- Import Mode -->
         <div class="flex flex-col gap-4">
           <div>
-            <label class="block text-xs font-semibold text-zinc-300 mb-1.5" for="import-payload">
+            <label class="block text-xs font-medium text-zinc-300 mb-1.5" for="import-payload">
               {$t('import_code_or_file')}
             </label>
             <textarea
@@ -227,15 +230,15 @@
               bind:value={importPayload}
               placeholder={$t('import_placeholder')}
               rows="4"
-              class="w-full bg-[#181A24] border border-white/[0.1] rounded-xl px-3.5 py-2.5 text-xs font-mono text-white placeholder-zinc-500 focus:outline-none focus:border-crimson-500/60 focus:ring-1 focus:ring-crimson-500/60 transition resize-none"
+              class="w-full bg-surface-elevated border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-xs text-white placeholder-zinc-400 focus:outline-none focus:border-zinc-400 transition-colors resize-none"
             ></textarea>
-            <p class="text-[11px] text-zinc-400 mt-1.5">
+            <p class="text-xs text-muted mt-1.5">
               {$t('import_supported_hint')}
             </p>
           </div>
 
           <div class="flex items-center justify-between border-t border-white/[0.08] pt-3">
-            <label class="px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-xs font-semibold text-zinc-300 hover:text-white transition cursor-pointer flex items-center gap-2">
+            <label class="px-3.5 py-2 rounded-lg bg-surface-elevated hover:bg-surface-highlight text-xs font-semibold text-zinc-200 hover:text-white transition-colors cursor-pointer flex items-center gap-2">
               <svg class="w-3.5 h-3.5 fill-none stroke-current stroke-2" viewBox="0 0 24 24">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                 <polyline points="17 8 12 3 7 8"></polyline>
@@ -246,8 +249,9 @@
             </label>
 
             <button
+              type="button"
               disabled={!importPayload.trim() || isProcessing}
-              class="px-5 py-2 text-xs font-semibold bg-crimson-500 hover:bg-crimson-600 disabled:opacity-50 text-white rounded-xl shadow-lg shadow-crimson-500/25 transition cursor-pointer flex items-center gap-2"
+              class="px-5 py-2 text-xs font-semibold bg-crimson-600 hover:bg-crimson-500 disabled:opacity-50 text-white rounded-lg transition-colors cursor-pointer flex items-center gap-2"
               on:click={handleImport}
             >
               {#if isProcessing}

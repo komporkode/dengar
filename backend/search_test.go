@@ -536,3 +536,30 @@ func TestYouTubeMusicSearch(t *testing.T) {
 		t.Errorf("Unexpected items: %+v", res.Items)
 	}
 }
+
+func TestGetSuggestions(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`["cold",["coldplay","coldplay fix you","coldplay yellow","coldplay","coldplay paradise"]]`))
+	}))
+	defer server.Close()
+
+	svc := NewSearchService(nil, nil)
+	svc.SetSuggestURL(server.URL + "?q=")
+
+	short, err := svc.GetSuggestions("a")
+	if err != nil || len(short) != 0 {
+		t.Fatalf("Expected empty suggestions for 1-char query, got %v, err=%v", short, err)
+	}
+
+	sugs, err := svc.GetSuggestions("cold")
+	if err != nil {
+		t.Fatalf("GetSuggestions failed: %v", err)
+	}
+	if len(sugs) != 4 {
+		t.Fatalf("Expected 4 deduplicated suggestions, got %d: %v", len(sugs), sugs)
+	}
+	if sugs[0] != "coldplay" || sugs[1] != "coldplay fix you" {
+		t.Errorf("Unexpected suggestions: %v", sugs)
+	}
+}

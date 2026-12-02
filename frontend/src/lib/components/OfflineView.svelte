@@ -1,18 +1,17 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import type { SearchResultItem } from '../types'
-  import { GetOfflineTracks, RemoveOfflineTrack, GetAudioCacheStats } from '../../../wailsjs/go/main/App'
+  import { GetAudioCacheStats } from '../../../wailsjs/go/main/App'
   import TrackItem from './TrackItem.svelte'
   import { playerStore } from '../stores/playerStore'
   import { queueStore } from '../stores/queueStore'
   import { showToast } from '../stores/settingsStore'
   import { t } from '../stores/i18nStore'
   import { offlineStore } from '../stores/offlineStore'
-  import HeroBanner from './HeroBanner.svelte'
 
-  let tracks: SearchResultItem[] = []
   let isLoading = true
   let totalBytes = 0
+  $: tracks = $offlineStore.tracks
 
   onMount(() => {
     loadOfflineTracks()
@@ -21,9 +20,10 @@
   async function loadOfflineTracks() {
     isLoading = true
     try {
-      await offlineStore.load()
-      tracks = (await GetOfflineTracks()) || []
-      const stats = await GetAudioCacheStats()
+      const [, stats] = await Promise.all([
+        offlineStore.load(),
+        GetAudioCacheStats(),
+      ])
       if (stats) {
         totalBytes = stats.totalBytes
       }
@@ -79,8 +79,11 @@
 
   async function handleRemoveTrack(track: SearchResultItem) {
     try {
-      await offlineStore.removeTrack(track.id)
-      tracks = tracks.filter(t => t.id !== track.id)
+      const removed = await offlineStore.removeTrack(track.id)
+      if (!removed) {
+        showToast($t('offline_delete_fail'))
+        return
+      }
       showToast(`"${track.title}" ${$t('offline_delete_toast')}`)
       const stats = await GetAudioCacheStats()
       if (stats) {
@@ -93,32 +96,66 @@
 </script>
 
 <div class="w-full flex flex-col select-none">
-  <!-- Cinematic Full-Bleed Music Hero -->
-  <div class="px-4 sm:px-8 pt-6 pb-2">
-    <HeroBanner
-      tag="BEBAS KUOTA • OFFLINE READY"
-      title={$t('offline_heading')}
-      subtitle={`${tracks.length} ${$t('offline_songs_count')} • ${formatBytes(totalBytes)}${formatTotalDuration(tracks) ? ` • ${formatTotalDuration(tracks)}` : ''} • ${$t('offline_subheading')}`}
-      imageUrl={tracks[0]?.thumbnailUrl || ''}
-      trackId={tracks[0]?.id}
-      playLabel={isCurrentListPlaying ? $t('offline_pause') : $t('offline_play_all')}
-      isPlaying={isCurrentListPlaying}
-      showPlay={tracks.length > 0}
-      showShuffle={tracks.length > 0}
-      shuffleTitle={$t('offline_shuffle')}
-      on:play={handlePlayAll}
-      on:shuffle={handleShuffleAll}
-    >
+  <!-- Compact Offline Library Header -->
+  <section class="px-4 sm:px-8 pt-6 pb-5 border-b border-white/[0.06] bg-surface flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+    <div class="space-y-1">
+      <p class="text-xs font-medium text-zinc-400">{$t('offline_local_storage')}</p>
+      <h1 class="text-2xl sm:text-3xl font-bold text-white tracking-tight">
+        {$t('offline_heading')}
+      </h1>
+      <p class="text-sm text-zinc-400 tabular-nums">
+        {tracks.length} {$t('offline_songs_count')} • {formatBytes(totalBytes)} {$t('offline_used')}{formatTotalDuration(tracks) ? ` • ${formatTotalDuration(tracks)}` : ''}
+      </p>
+    </div>
+
+    <div class="flex items-center gap-2.5 flex-wrap shrink-0">
+      {#if tracks.length > 0}
+        <button
+          type="button"
+          class="h-10 px-5 rounded-full bg-crimson-600 hover:bg-crimson-500 text-white font-semibold text-sm inline-flex items-center gap-2 transition-colors active:scale-95 cursor-pointer"
+          on:click={handlePlayAll}
+        >
+          {#if isCurrentListPlaying}
+            <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
+              <rect height="14" width="3.5" x="6" y="5"></rect>
+              <rect height="14" width="3.5" x="14.5" y="5"></rect>
+            </svg>
+            <span>{$t('offline_pause')}</span>
+          {:else}
+            <svg class="w-4 h-4 fill-current ml-0.5" viewBox="0 0 24 24">
+              <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+            <span>{$t('offline_play_all')}</span>
+          {/if}
+        </button>
+
+        <button
+          type="button"
+          class="w-10 h-10 rounded-full bg-surface-elevated hover:bg-surface-highlight text-zinc-200 hover:text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
+          on:click={handleShuffleAll}
+          title={$t('offline_shuffle')}
+          aria-label={$t('offline_shuffle')}
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <polyline points="16 3 21 3 21 8"></polyline>
+            <line x1="4" y1="20" x2="21" y2="3"></line>
+            <polyline points="21 16 21 21 16 21"></polyline>
+            <line x1="15" y1="15" x2="21" y2="21"></line>
+            <line x1="4" y1="4" x2="9" y2="9"></line>
+          </svg>
+        </button>
+      {/if}
+
       <button
         type="button"
-        class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 hover:border-white/20 text-zinc-200 hover:text-white flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer disabled:opacity-50 shrink-0"
+        class="w-10 h-10 rounded-full bg-surface-elevated hover:bg-surface-highlight text-zinc-200 hover:text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer disabled:opacity-50"
         on:click={loadOfflineTracks}
         disabled={isLoading}
         title={$t('offline_refresh')}
         aria-label={$t('offline_refresh')}
       >
         <svg
-          class="w-4 h-4 {isLoading ? 'animate-spin text-crimson-400' : 'text-zinc-200'} shrink-0"
+          class="w-4 h-4 {isLoading ? 'animate-spin text-crimson-400' : 'text-zinc-200'}"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -127,19 +164,19 @@
           <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
         </svg>
       </button>
-    </HeroBanner>
-  </div>
+    </div>
+  </section>
 
   <!-- Track List Body -->
   <section class="px-3 sm:px-6 py-4">
     {#if isLoading}
       <div class="flex items-center justify-center py-20">
-        <span class="w-8 h-8 border-3 border-crimson-500/30 border-t-crimson-500 rounded-full animate-spin"></span>
+        <span class="w-8 h-8 border-2 border-white/20 border-t-crimson-500 rounded-full animate-spin"></span>
       </div>
     {:else if tracks.length === 0}
       <div class="flex flex-col items-center justify-center py-20 text-center max-w-md mx-auto">
-        <div class="w-16 h-16 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-zinc-500 mb-4">
-          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+        <div class="w-14 h-14 rounded-xl bg-surface-elevated flex items-center justify-center text-muted mb-4">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
             <polyline points="7 10 12 15 17 10"></polyline>
             <line x1="12" y1="15" x2="12" y2="3"></line>
@@ -151,8 +188,8 @@
         </p>
       </div>
     {:else}
-      <!-- Header Bar (Ramping & Rata Kiri) -->
-      <div class="flex items-center gap-2.5 sm:gap-3.5 px-2.5 sm:px-3 py-2 text-[11px] font-bold tracking-wider text-zinc-400 uppercase border-b border-white/[0.06] mb-1">
+      <!-- Header Bar -->
+      <div class="flex items-center gap-2.5 sm:gap-3.5 px-2.5 sm:px-3 py-2 text-xs font-medium text-muted border-b border-white/[0.06] mb-1">
         <div class="w-8 sm:w-9 shrink-0 text-center">#</div>
         <div class="flex-1 min-w-0">{$t('title_and_artist')}</div>
         <div class="hidden lg:block w-44 xl:w-56 shrink-0 pr-3">{$t('channel_or_artist')}</div>

@@ -52,8 +52,8 @@ class MediaSessionService {
       }
     }
 
-    safeSetHandler('play', () => playerStore.togglePlay())
-    safeSetHandler('pause', () => playerStore.togglePlay())
+    safeSetHandler('play', () => playerStore.play())
+    safeSetHandler('pause', () => playerStore.pause())
     safeSetHandler('nexttrack', () => playerStore.playNext())
     safeSetHandler('previoustrack', () => playerStore.playPrev())
     safeSetHandler('seekbackward', (details) => {
@@ -71,7 +71,7 @@ class MediaSessionService {
         playerStore.seek(details.seekTime)
       }
     })
-    safeSetHandler('stop', () => playerStore.togglePlay())
+    safeSetHandler('stop', () => playerStore.pause())
   }
 
   private getCurrentState() {

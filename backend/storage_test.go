@@ -185,3 +185,40 @@ func TestStorage_OfflinePinning(t *testing.T) {
 	}
 }
 
+func TestReorderAndBulkRemovePlaylistTracks(t *testing.T) {
+	svc, err := NewStorageService(filepath.Join(t.TempDir(), "userdata.json"))
+	if err != nil {
+		t.Fatalf("NewStorageService failed: %v", err)
+	}
+
+	pl, err := svc.CreatePlaylist("Mix", "")
+	if err != nil {
+		t.Fatalf("CreatePlaylist failed: %v", err)
+	}
+	for _, id := range []string{"a", "b", "c", "d"} {
+		if err := svc.AddTrackToPlaylist(pl.ID, SearchResultItem{ID: id, Title: "Track " + id}); err != nil {
+			t.Fatalf("AddTrackToPlaylist %s failed: %v", id, err)
+		}
+	}
+
+	// Reorder: c, a, d (leaving b unlisted so b must be preserved at the end)
+	if err := svc.ReorderPlaylistTracks(pl.ID, []string{"c", "a", "d"}); err != nil {
+		t.Fatalf("ReorderPlaylistTracks failed: %v", err)
+	}
+	data, _ := svc.Load()
+	got := data.Playlists[0].Tracks
+	if len(got) != 4 || got[0].ID != "c" || got[1].ID != "a" || got[2].ID != "d" || got[3].ID != "b" {
+		t.Fatalf("Unexpected reorder result: %+v", got)
+	}
+
+	// Bulk remove a and d
+	if err := svc.RemoveTracksFromPlaylist(pl.ID, []string{"a", "d"}); err != nil {
+		t.Fatalf("RemoveTracksFromPlaylist failed: %v", err)
+	}
+	data, _ = svc.Load()
+	got = data.Playlists[0].Tracks
+	if len(got) != 2 || got[0].ID != "c" || got[1].ID != "b" {
+		t.Fatalf("Unexpected tracks after bulk remove: %+v", got)
+	}
+}
+

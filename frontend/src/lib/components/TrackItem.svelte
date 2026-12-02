@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { onMount, onDestroy } from "svelte";
+  import { onMount, onDestroy, tick } from "svelte";
   import type { SearchResultItem } from "../types";
   import { playerStore } from "../stores/playerStore";
   import { queueStore } from "../stores/queueStore";
   import { userDataStore } from "../stores/userDataStore";
   import { openAddToPlaylistModal } from "../stores/playlistStore";
-  import { showToast, audioQualityStore } from "../stores/settingsStore";
+  import { showToast } from "../stores/settingsStore";
   import { t } from "../stores/i18nStore";
   import { offlineStore, handleCoverError } from "../stores/offlineStore";
 
@@ -26,18 +26,54 @@
   let showMenu = false;
   let menuX = 0;
   let menuY = 0;
+  let menuEl: HTMLDivElement | null = null;
+
+  function portal(node: HTMLElement) {
+    document.body.appendChild(node);
+    return {
+      destroy() {
+        if (node.parentNode) {
+          node.parentNode.removeChild(node);
+        }
+      },
+    };
+  }
 
   function closeMenu() {
     showMenu = false;
   }
 
-  function handleOpenMenu(x: number, y: number) {
+  async function handleOpenMenu(x: number, y: number, flipAnchorY?: number) {
     window.dispatchEvent(new CustomEvent("dengar-close-all-menus"));
-    const menuWidth = 220;
-    const menuHeight = 250;
-    menuX = Math.max(12, Math.min(x, window.innerWidth - menuWidth - 16));
-    menuY = Math.max(12, Math.min(y, window.innerHeight - menuHeight - 16));
+    const topBound = 44;
+    const bottomBound = window.innerHeight - 92;
+    const leftBound = 12;
+    const rightBound = window.innerWidth - 12;
+
+    const computeCoords = (w: number, h: number) => {
+      const clampedX = Math.max(leftBound, Math.min(x, rightBound - w));
+      let nextY = y;
+      if (y + h > bottomBound) {
+        const upY = (flipAnchorY ?? y) - h - 6;
+        nextY = upY >= topBound ? upY : Math.max(topBound, bottomBound - h);
+      } else {
+        nextY = Math.max(topBound, y);
+      }
+      return { x: clampedX, y: nextY };
+    };
+
+    const est = computeCoords(224, onRemove ? 385 : 345);
+    menuX = est.x;
+    menuY = est.y;
     showMenu = true;
+
+    await tick();
+    if (showMenu && menuEl) {
+      const rect = menuEl.getBoundingClientRect();
+      const measured = computeCoords(rect.width, rect.height);
+      menuX = measured.x;
+      menuY = measured.y;
+    }
   }
 
   function handleMoreClick(e: MouseEvent) {
@@ -47,13 +83,13 @@
       return;
     }
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    handleOpenMenu(rect.left - 180, rect.bottom + 6);
+    handleOpenMenu(rect.right - 224, rect.bottom + 6, rect.top);
   }
 
   function handleContextMenu(e: MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
-    handleOpenMenu(e.clientX, e.clientY);
+    handleOpenMenu(e.clientX, e.clientY, e.clientY);
   }
 
   function handlePlay() {
@@ -115,7 +151,12 @@
     closeMenu();
     try {
       showToast(`${$t("saving_offline")} "${track.title}"`);
-      await offlineStore.saveTrack(track);
+      const ok = await offlineStore.saveTrack(track);
+      if (ok) {
+        showToast(`"${track.title}" tersimpan untuk putar offline`);
+      } else {
+        showToast(`Gagal menyimpan offline "${track.title}"`);
+      }
     } catch (err: any) {
       showToast(err?.message || "Gagal menyimpan offline");
     }
@@ -161,45 +202,52 @@
   onMount(() => {
     window.addEventListener("dengar-close-all-menus", onGlobalCloseMenus);
     window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("resize", onGlobalCloseMenus);
   });
 
   onDestroy(() => {
     window.removeEventListener("dengar-close-all-menus", onGlobalCloseMenus);
     window.removeEventListener("keydown", handleKeyDown);
+    window.removeEventListener("resize", onGlobalCloseMenus);
   });
 </script>
 
 <div
-  class="track-row group flex items-center gap-2.5 sm:gap-3.5 px-2.5 sm:px-3 py-2 sm:py-2.5 rounded-2xl transition-all duration-150 cursor-pointer active:scale-[0.99] select-none {isCurrent
-    ? 'bg-crimson-500/[0.08] border border-crimson-500/25 hover:bg-crimson-500/[0.12]'
-    : 'hover:bg-white/[0.04] border border-transparent'}"
-  on:click={handlePlay}
+  role="group"
+  aria-label={track.title}
+  class="track-row group relative flex items-center gap-2.5 sm:gap-3.5 px-2.5 sm:px-3 py-2 rounded-lg transition-colors select-none {isCurrent
+    ? 'bg-surface-highlight'
+    : 'hover:bg-surface-elevated'}"
   on:contextmenu={handleContextMenu}
-  role="button"
-  tabindex="0"
-  on:keydown={(e) => e.key === "Enter" && handlePlay()}
 >
-  <!-- Col 1: Ramping & Rata Kiri (#) / Play Indicator (32px) -->
+  <button
+    type="button"
+    class="absolute inset-0 z-0 rounded-lg cursor-pointer bg-transparent border-0"
+    on:click={handlePlay}
+    aria-label="Putar {track.title} oleh {track.uploaderName}"
+  ></button>
+
+  <!-- Col 1: Index / Play Indicator (32px) -->
   <div
-    class="w-8 sm:w-9 shrink-0 flex items-center justify-center text-center relative"
+    class="w-8 sm:w-9 shrink-0 flex items-center justify-center text-center relative z-10 pointer-events-none"
   >
     {#if isPlaying}
       <span
-        class="track-index text-crimson-400 font-mono text-sm font-bold flex items-center gap-0.5"
+        class="track-index text-crimson-400 tabular-nums text-sm font-bold flex items-end justify-center gap-0.5 h-4"
       >
         <span
-          class="inline-block w-0.5 sm:w-1 h-3.5 bg-crimson-500 rounded-sm animate-pulse"
+          class="inline-block w-0.5 sm:w-1 h-3.5 bg-crimson-500 rounded-sm animate-eq-bar animate-eq-bar-1"
         ></span>
         <span
-          class="inline-block w-0.5 sm:w-1 h-4 bg-crimson-400 rounded-sm animate-bounce"
+          class="inline-block w-0.5 sm:w-1 h-4 bg-crimson-400 rounded-sm animate-eq-bar animate-eq-bar-2"
         ></span>
         <span
-          class="inline-block w-0.5 sm:w-1 h-2 bg-crimson-500 rounded-sm animate-pulse"
+          class="inline-block w-0.5 sm:w-1 h-3 bg-crimson-500 rounded-sm animate-eq-bar animate-eq-bar-3"
         ></span>
       </span>
       <button
         type="button"
-        class="play-hover-btn absolute inset-0 m-auto w-7 h-7 rounded-full bg-crimson-500 text-white flex items-center justify-center opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all shadow-md cursor-pointer active:scale-90"
+        class="play-hover-btn pointer-events-auto absolute inset-0 m-auto w-7 h-7 rounded-full bg-crimson-500 hover:bg-crimson-600 text-white flex items-center justify-center opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all cursor-pointer active:scale-90"
         on:click|stopPropagation={handlePlay}
         title="Jeda Lagu"
         aria-label="Jeda Lagu"
@@ -215,13 +263,13 @@
       ></div>
     {:else}
       <span
-        class="track-index text-xs font-mono font-medium text-zinc-500 group-hover:invisible transition-all"
+        class="track-index text-xs tabular-nums font-medium text-muted group-hover:invisible transition-all"
       >
         {index + 1}
       </span>
       <button
         type="button"
-        class="play-hover-btn absolute inset-0 m-auto w-7 h-7 rounded-full bg-white/[0.12] hover:bg-crimson-500 text-white flex items-center justify-center opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all shadow-md cursor-pointer active:scale-90"
+        class="play-hover-btn pointer-events-auto absolute inset-0 m-auto w-7 h-7 rounded-full bg-crimson-500 hover:bg-crimson-600 text-white flex items-center justify-center opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all cursor-pointer active:scale-90"
         on:click|stopPropagation={handlePlay}
         title="Putar Lagu"
         aria-label="Putar Lagu"
@@ -233,23 +281,25 @@
     {/if}
   </div>
 
-  <!-- Col 2: Thumbnail + Judul Lagu & Artis (Menempel langsung rapat ke kiri) -->
-  <div class="flex-1 min-w-0 flex items-center gap-2.5 sm:gap-3">
+  <!-- Col 2: Thumbnail + Judul Lagu & Artis -->
+  <div class="flex-1 min-w-0 flex items-center gap-2.5 sm:gap-3 relative z-10 pointer-events-none">
     <!-- Album Artwork Thumbnail -->
     <div
-      class="relative w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-xl overflow-hidden bg-black/40 shadow-xs group-hover:shadow-md transition-shadow"
+      class="relative w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-md overflow-hidden bg-surface-highlight"
     >
       {#if track.thumbnailUrl}
         <img
           src={track.thumbnailUrl}
           alt={track.title}
-          class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          width="44"
+          height="44"
+          class="w-full h-full object-cover"
           loading="lazy"
           on:error={(e) => handleCoverError(e, track.id)}
         />
       {:else}
         <div
-          class="w-full h-full flex items-center justify-center bg-zinc-800 text-zinc-500"
+          class="w-full h-full flex items-center justify-center text-muted"
         >
           <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
             <path
@@ -264,18 +314,18 @@
     <div class="min-w-0 flex-1">
       <p
         class="text-xs sm:text-sm font-semibold truncate {isCurrent
-          ? 'text-crimson-400 font-bold'
-          : 'text-zinc-200 group-hover:text-white'}"
+          ? 'text-crimson-400'
+          : 'text-zinc-100'}"
         title={track.title}
       >
         {track.title}
       </p>
       <div
-        class="flex items-center gap-1.5 text-[11px] text-zinc-400 truncate mt-0.5"
+        class="flex items-center gap-1.5 text-xs text-zinc-400 truncate mt-0.5"
       >
         <button
           type="button"
-          class="truncate cursor-pointer hover:underline hover:text-crimson-400 transition text-left p-0 bg-transparent border-0"
+          class="pointer-events-auto truncate cursor-pointer hover:underline hover:text-zinc-100 transition-colors text-left p-0 bg-transparent border-0"
           on:click|stopPropagation={handleSearchArtist}
           title={`${$t("search_artist_songs")} ${track.uploaderName}`}
         >
@@ -301,13 +351,13 @@
     </div>
   </div>
 
-  <!-- Col 3: Channel / Artist (Optional di layar lebar) -->
+  <!-- Col 3: Channel / Artist -->
   <div
-    class="hidden lg:flex w-44 xl:w-56 shrink-0 items-center text-xs text-zinc-400 truncate pr-3"
+    class="hidden lg:flex w-44 xl:w-56 shrink-0 items-center text-xs text-zinc-400 truncate pr-3 relative z-10 pointer-events-none"
   >
     <button
       type="button"
-      class="truncate cursor-pointer hover:underline hover:text-crimson-400 transition text-left p-0 bg-transparent border-0"
+      class="pointer-events-auto truncate cursor-pointer hover:underline hover:text-zinc-100 transition-colors text-left p-0 bg-transparent border-0"
       on:click|stopPropagation={handleSearchArtist}
       title={`${$t("search_artist_songs")} ${track.uploaderName}`}
     >
@@ -315,40 +365,36 @@
     </button>
   </div>
 
-  <!-- Col 4: Kualitas & Durasi -->
+  <!-- Col 4: Durasi -->
   <div
-    class="w-24 sm:w-28 shrink-0 flex items-center justify-end gap-1.5 text-right font-mono whitespace-nowrap"
+    class="w-24 sm:w-28 shrink-0 flex items-center justify-end gap-2 text-right tabular-nums whitespace-nowrap relative z-10 pointer-events-none"
   >
+    {#if isCurrent && $playerStore.streamResult?.format}
+      <span class="hidden sm:inline text-xs text-muted">
+        {$playerStore.streamResult.format}
+      </span>
+    {:else if isTrackOffline}
+      <span class="hidden sm:inline text-xs text-emerald-400">
+        Offline
+      </span>
+    {/if}
     <span
-      class="hidden sm:inline-block text-[10px] font-mono px-1.5 py-0.5 rounded {isCurrent
-        ? $audioQualityStore === 'saver'
-          ? 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'
-          : 'bg-amber-500/10 text-amber-300 border border-amber-500/20'
-        : 'bg-white/[0.06] text-zinc-300'}"
-    >
-      {$audioQualityStore === "saver"
-        ? "ECO Audio"
-        : track.duration > 300
-          ? "HQ Opus"
-          : "HQ Audio"}
-    </span>
-    <span
-      class="text-[11px] sm:text-xs font-mono {isCurrent
-        ? 'text-crimson-400 font-bold'
-        : 'text-zinc-400'}"
+      class="text-xs tabular-nums {isCurrent
+        ? 'text-crimson-400 font-semibold'
+        : 'text-muted'}"
     >
       {track.durationFormatted || "00:00"}
     </span>
   </div>
 
-  <!-- Col 5: Menu Aksi Minimalis (Hanya Love + Titik Tiga ⋮) -->
+  <!-- Col 5: Menu Aksi (Love + Titik Tiga) -->
   <div
-    class="w-16 sm:w-20 shrink-0 flex items-center justify-end gap-1 text-zinc-400"
+    class="w-16 sm:w-20 shrink-0 flex items-center justify-end gap-1 text-zinc-400 relative z-10"
   >
     <!-- Favorite Love Button -->
     <button
       type="button"
-      class="w-8 h-8 rounded-lg hover:bg-white/[0.08] flex items-center justify-center transition cursor-pointer"
+      class="w-8 h-8 rounded-md hover:bg-surface-highlight flex items-center justify-center transition-colors cursor-pointer"
       on:click={handleToggleFav}
       title={isFav ? $t("removed_from_favorites") : $t("added_to_favorites")}
       aria-label={isFav ? $t("removed_from_favorites") : $t("added_to_favorites")}
@@ -371,8 +417,8 @@
     <!-- Context Menu Trigger Button (⋮) -->
     <button
       type="button"
-      class="w-8 h-8 rounded-lg hover:bg-white/[0.08] hover:text-white flex items-center justify-center transition cursor-pointer {showMenu
-        ? 'bg-white/[0.12] text-white'
+      class="w-8 h-8 rounded-md hover:bg-surface-highlight hover:text-white flex items-center justify-center transition-colors cursor-pointer {showMenu
+        ? 'bg-surface-highlight text-white'
         : 'text-zinc-400'}"
       on:click={handleMoreClick}
       title={$t("track_options_menu")}
@@ -387,30 +433,32 @@
   </div>
 </div>
 
-<!-- Floating Popover Context Menu -->
+<!-- Popover Context Menu (Portaled to body above PlayerBar/Overflow) -->
 {#if showMenu}
-  <!-- Backdrop click dismisser -->
-  <button
-    type="button"
-    class="fixed inset-0 z-40 bg-transparent border-0 cursor-default"
-    on:click|stopPropagation={closeMenu}
-    on:contextmenu|preventDefault|stopPropagation={closeMenu}
-    aria-label="Tutup menu"
-  ></button>
+  <div use:portal class="fixed inset-0 z-[90]">
+    <!-- Backdrop click dismisser -->
+    <button
+      type="button"
+      class="fixed inset-0 bg-transparent border-0 cursor-default"
+      on:click|stopPropagation={closeMenu}
+      on:contextmenu|preventDefault|stopPropagation={closeMenu}
+      aria-label="Tutup menu"
+    ></button>
 
-  <!-- Popover Context Menu Window -->
-  <div
-    class="fixed z-50 w-56 rounded-2xl bg-[#121422]/95 backdrop-blur-2xl border border-white/10 shadow-2xl p-1.5 select-none animate-in fade-in zoom-in-95 duration-100 flex flex-col gap-0.5 text-xs font-medium text-zinc-200"
-    style="left: {menuX}px; top: {menuY}px;"
-    on:click|stopPropagation
-    on:keydown|stopPropagation
-    role="menu"
-    tabindex="-1"
-  >
+    <!-- Popover Context Menu Window -->
+    <div
+      bind:this={menuEl}
+      class="fixed w-56 max-h-[calc(100vh-140px)] overflow-y-auto rounded-xl bg-surface-elevated border border-white/[0.1] shadow-2xl p-1.5 select-none animate-scale-in flex flex-col gap-0.5 text-xs font-medium text-zinc-200"
+      style="left: {menuX}px; top: {menuY}px;"
+      on:click|stopPropagation
+      on:keydown|stopPropagation
+      role="menu"
+      tabindex="-1"
+    >
     <!-- Track Title in Menu Header -->
     <div class="px-2.5 py-2 border-b border-white/[0.08] mb-1">
-      <p class="font-bold text-white text-xs truncate">{track.title}</p>
-      <p class="text-[10px] text-zinc-400 truncate mt-0.5">
+      <p class="font-semibold text-white text-xs truncate">{track.title}</p>
+      <p class="text-xs text-muted truncate mt-0.5">
         {track.uploaderName}
       </p>
     </div>
@@ -418,7 +466,7 @@
     <!-- Play Now -->
     <button
       type="button"
-      class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/[0.08] hover:text-white transition cursor-pointer text-left"
+      class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-surface-highlight hover:text-white transition-colors cursor-pointer text-left"
       on:click|stopPropagation={handlePlay}
     >
       <svg
@@ -439,7 +487,7 @@
     <!-- Play Next -->
     <button
       type="button"
-      class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/[0.08] hover:text-white transition cursor-pointer text-left"
+      class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-surface-highlight hover:text-white transition-colors cursor-pointer text-left"
       on:click|stopPropagation={handlePlayNext}
     >
       <svg
@@ -459,7 +507,7 @@
       <!-- Search Artist -->
       <button
         type="button"
-        class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/[0.08] hover:text-white transition cursor-pointer text-left"
+        class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-surface-highlight hover:text-white transition-colors cursor-pointer text-left"
         on:click|stopPropagation={handleSearchArtist}
       >
         <svg
@@ -479,7 +527,7 @@
     <!-- Add to Queue -->
     <button
       type="button"
-      class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/[0.08] hover:text-white transition cursor-pointer text-left"
+      class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-surface-highlight hover:text-white transition-colors cursor-pointer text-left"
       on:click|stopPropagation={handleAddToQueue}
     >
       <svg
@@ -498,7 +546,7 @@
     <!-- Add to Playlist -->
     <button
       type="button"
-      class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/[0.08] hover:text-white transition cursor-pointer text-left"
+      class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-surface-highlight hover:text-white transition-colors cursor-pointer text-left"
       on:click|stopPropagation={handleAddToPlaylist}
     >
       <svg
@@ -516,7 +564,7 @@
     <!-- Save / Remove Offline -->
     <button
       type="button"
-      class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/[0.08] hover:text-white transition cursor-pointer text-left"
+      class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-surface-highlight hover:text-white transition-colors cursor-pointer text-left"
       on:click|stopPropagation={handleToggleOffline}
     >
       {#if isTrackOffline}
@@ -549,7 +597,7 @@
     <!-- Copy Track Link -->
     <button
       type="button"
-      class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/[0.08] hover:text-white transition cursor-pointer text-left"
+      class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-surface-highlight hover:text-white transition-colors cursor-pointer text-left"
       on:click|stopPropagation={handleCopyLink}
     >
       <svg
@@ -569,10 +617,10 @@
 
     <!-- Delete / Remove if provided (e.g. from Playlist / History) -->
     {#if onRemove}
-      <div class="h-[1px] bg-white/[0.08] my-1"></div>
+      <div class="h-px bg-white/10 my-1"></div>
       <button
         type="button"
-        class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-red-500/15 text-red-400 hover:text-red-300 transition cursor-pointer text-left"
+        class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-red-500/15 text-red-400 hover:text-red-300 transition-colors cursor-pointer text-left"
         on:click|stopPropagation={() => {
           closeMenu();
           onRemove && onRemove();
@@ -593,5 +641,6 @@
         <span>{removeTitle || $t("remove_from_list")}</span>
       </button>
     {/if}
+    </div>
   </div>
 {/if}

@@ -1,20 +1,26 @@
 @import "tailwindcss";
 
 @theme {
-  --color-obsidian: #090A0E;
-  --color-surface: #12141C;
-  --color-surface-elevated: #181A24;
-  --color-surface-highlight: #212432;
+  --color-obsidian: #0E0F12;
+  --color-surface: #14161B;
+  --color-surface-elevated: #1C1F26;
+  --color-surface-highlight: #252932;
+  --color-muted: #9094A0;
   --color-crimson-400: #FF4D62;
   --color-crimson-500: #E61E38;
   --color-crimson-600: #CC1028;
-  --color-crimson-glow: rgba(230, 30, 56, 0.35);
+  --color-crimson-glow: rgba(230, 30, 56, 0.25);
 
-  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI Variable Display', 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
 
-  --shadow-glow-crimson: 0 0 24px -2px rgba(230, 30, 56, 0.45);
-  --shadow-subtle-glass: 0 8px 32px 0 rgba(0, 0, 0, 0.48);
-  --shadow-island-glow: 0 20px 48px -8px rgba(0, 0, 0, 0.75), 0 0 20px -2px rgba(230, 30, 56, 0.15);
+:root {
+  --ambient-r: 230;
+  --ambient-g: 30;
+  --ambient-b: 56;
+  --ambient-rgb: 230, 30, 56;
+  --ambient-glow: rgba(230, 30, 56, 0.35);
+  --ambient-soft: rgba(230, 30, 56, 0.14);
 }
 
 /* ==========================================================================
@@ -26,16 +32,17 @@ main {
   scrollbar-gutter: stable;
 }
 
-/* Modern Firefox / Standards */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-  transition: scrollbar-color 0.25s ease;
-}
+/* Modern Firefox / Standards (layered in base so Tailwind v4 @layer utilities transitions are never overridden) */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
 
-*:hover,
-*.is-scrolling {
-  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  *:hover,
+  *.is-scrolling {
+    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  }
 }
 
 /* WebKit / Chromium (Blink & WebView2) */
@@ -66,27 +73,13 @@ body.is-scrolling ::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.35);
 }
 
-/* Glowing Crimson accent when actively dragging thumb */
+/* Solid active thumb when actively dragging scrollbar */
 *::-webkit-scrollbar-thumb:active {
-  background: #E61E38;
-  box-shadow: 0 0 10px rgba(230, 30, 56, 0.6);
+  background: rgba(255, 255, 255, 0.45);
 }
 
 ::-webkit-scrollbar-corner {
   background: transparent;
-}
-
-/* Glassmorphism utility classes */
-.glass-panel {
-  background: rgba(18, 20, 28, 0.75);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-}
-
-.floating-island {
-  background: rgba(16, 18, 27, 0.88);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
 }
 
 /* Custom interactive ranges & accents */
@@ -128,22 +121,76 @@ input[type=range] {
   }
 }
 
+@keyframes fadeIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes slideDownFade {
+  0% {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
 @keyframes equalizerWave {
-  0% { height: 25%; }
-  50% { height: 100%; }
-  100% { height: 40%; }
+  0%, 100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
 }
 
 .animate-spring-slide {
   animation: springSlideRight 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.animate-scale-in {
+.animate-scale-in,
+.animate-scale-up {
   animation: subtleScaleIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.animate-slide-up {
+.animate-slide-up,
+.animate-spring-up {
   animation: springSlideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.18s ease-out forwards;
+}
+
+.animate-slide-down {
+  animation: slideDownFade 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-eq-bar {
+  transform-origin: bottom center;
+  animation: equalizerWave 0.78s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-eq-bar-1 {
+  animation-duration: 0.72s;
+  animation-delay: 0s;
+}
+
+.animate-eq-bar-2 {
+  animation-duration: 0.58s;
+  animation-delay: 0.16s;
+}
+
+.animate-eq-bar-3 {
+  animation-duration: 0.84s;
+  animation-delay: 0.32s;
 }
 
 /* Interactive button micro-bounce */
@@ -159,9 +206,9 @@ html, body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background-color: #090A0E;
+  background-color: #0E0F12;
   color: #f4f4f5;
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: var(--font-sans);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -188,15 +235,18 @@ button:disabled,
   outline-offset: 2px;
 }
 
-/* Reduced Motion for Accessible Performance & User Preference */
+/* Reduced Motion: soften decorative entrance motion without freezing essential spinners or audio equalizers */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  ::before,
-  ::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  html {
     scroll-behavior: auto !important;
+  }
+
+  .animate-spring-slide,
+  .animate-slide-up,
+  .animate-spring-up,
+  .animate-slide-down {
+    animation-name: fadeIn;
+    animation-duration: 0.12s;
   }
 }
 
@@ -206,5 +256,5 @@ button:disabled,
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background-color: #090A0E;
+  background-color: #0E0F12;
 }

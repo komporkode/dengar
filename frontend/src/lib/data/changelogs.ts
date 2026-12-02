@@ -12,9 +12,39 @@ export interface ChangelogRelease {
   }[]
 }
 
-export const CURRENT_APP_VERSION = 'v1.4.1'
+export const CURRENT_APP_VERSION = 'v1.5.0'
 
 export const CHANGELOG_DATA: ChangelogRelease[] = [
+  {
+    version: 'v1.5.0',
+    title: 'Studio Obsidian, Now Playing Adaptif & 3D Cover Deck',
+    date: '2 Desember 2026',
+    badge: 'Fitur Baru & Redesign',
+    summary: 'Rilis v1.5.0 menghadirkan layar Now Playing immersive dengan framing landscape/square/portrait otomatis, Command Palette (Ctrl+K), Halaman Artis, mesin audio Crossfade & Loudness Normalization, Playlist Pro dengan drag-and-drop dan 3D Fanned Album Deck di Playlist, Favorit, serta Riwayat Putar, sekaligus pembaruan visual Studio Obsidian Editorial.',
+    sections: [
+      {
+        title: 'Pengalaman Pemutaran & Navigasi Baru',
+        icon: 'sparkles',
+        color: 'text-crimson-400',
+        items: [
+          'Layar Now Playing Immersive: Dilengkapi spektrum audio 60fps, warna ambient dari sampul lagu, dan deteksi otomatis rasio asli (landscape, kotak, atau portrait) tanpa bar hitam/abu YouTube.',
+          'Command Palette (Ctrl+K): Buka pencarian cepat lagu, navigasi halaman, daftar playlist, dan aksi pemutar lewat keyboard.',
+          'Halaman Artis & Playlist Pro: Jelajahi profil artis khusus serta kelola playlist dengan drag-and-drop urutan lagu, sortir, filter, dan seleksi massal.',
+          'Mesin Audio Crossfade & Loudness Normalization: Perpindahan lagu lebih mulus dengan pre-buffering gapless dan volume lebih merata.',
+        ],
+      },
+      {
+        title: 'Desain Studio Obsidian & Perbaikan Bug',
+        icon: 'sparkles',
+        color: 'text-amber-400',
+        items: [
+          '3D Fanned Album Deck: Header sampul 3D interaktif di halaman Playlist, Lagu Favorit, dan Riwayat Putar (klik sampul langsung memutar lagu).',
+          'Antarmuka Matte Native & Kontras AA: Palet solid bertingkat, Player Bar docked penuh, Hero Banner ramah landscape, dan aksesibilitas tombol native.',
+          'Perbaikan Context Menu & Fetch: Menu opsi tiga titik lagu kini selalu tampil penuh di atas Player Bar dan perbaikan stabilitas fetch data serta animasi.',
+        ],
+      },
+    ],
+  },
   {
     version: 'v1.4.1',
     title: 'Isolasi Lagu Populer & Sinkronisasi Versi',

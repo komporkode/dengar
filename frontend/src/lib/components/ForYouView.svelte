@@ -102,11 +102,11 @@
 </script>
 
 <div class="px-4 sm:px-8 py-6 space-y-9 select-none">
-  <!-- Cinematic Full-Bleed Music Hero: Studio Quality -->
+  <!-- Personal Mix Strip -->
   <HeroBanner
-    tag={`PERSONAL MIX • ${getGreeting()}`}
+    tag={getGreeting()}
     title={featuredTrack ? featuredTrack.title : $t("nav_foryou")}
-    subtitle={featuredTrack ? `${featuredTrack.uploaderName} • ${mixTracks.length > 0 ? `${mixTracks.length} Trek Pilihan Khusus Untukmu` : $t("foryou_hero_desc")}` : $t("foryou_hero_desc")}
+    subtitle={featuredTrack ? `${featuredTrack.uploaderName} • ${mixTracks.length} lagu pilihan` : $t("foryou_hero_desc")}
     imageUrl={featuredTrack?.thumbnailUrl || ""}
     trackId={featuredTrack?.id}
     playLabel={isMixPlaying ? $t("pause_all") : $t("foryou_play_now")}
@@ -118,10 +118,11 @@
   >
     <button
       type="button"
-      class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 hover:border-white/20 text-zinc-200 hover:text-white flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer disabled:opacity-50 shrink-0"
+      class="w-10 h-10 rounded-full bg-surface-highlight hover:bg-white/15 text-zinc-200 hover:text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer disabled:opacity-50 shrink-0"
       on:click={handleRefresh}
       disabled={isRefreshing}
       title={$t("foryou_refresh_mix")}
+      aria-label={$t("foryou_refresh_mix")}
     >
       <svg
         class="w-4 h-4 {isRefreshing ? 'animate-spin text-crimson-400' : 'text-zinc-200'} shrink-0"
@@ -135,51 +136,42 @@
     </button>
   </HeroBanner>
 
-  <!-- Horizontal Carousel: Koleksi Populer (Inspired by Flume Popular Albums Carousel) -->
+  <!-- Horizontal Carousel: Borderless Album Shelf -->
   {#if sampleArtworks.length > 0}
     <div class="space-y-3">
       <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <span class="w-2 h-2 rounded-full bg-crimson-500"></span>
-          <h3
-            class="text-sm sm:text-base font-extrabold text-white tracking-tight"
-          >
-            Koleksi Populer & Pilihan Studio
-          </h3>
-        </div>
-        <span class="text-[11px] text-zinc-500 font-mono"
-          >Geser untuk melihat lainnya →</span
-        >
+        <h3 class="text-base sm:text-lg font-bold text-white tracking-tight">
+          Koleksi Populer
+        </h3>
+        <span class="text-xs text-muted">Geser ke kanan</span>
       </div>
 
       <div
-        class="flex items-center gap-3.5 overflow-x-auto pb-2 scrollbar-thin"
+        class="flex items-center gap-3 overflow-x-auto pb-2"
       >
         {#each sampleArtworks as item, i}
-          <div
-            class="group w-36 sm:w-40 shrink-0 p-2.5 rounded-2xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.06] hover:border-crimson-500/30 transition-all cursor-pointer space-y-2 active:scale-95"
+          <button
+            type="button"
+            class="group w-36 sm:w-40 shrink-0 p-2 rounded-lg hover:bg-surface-elevated transition-colors cursor-pointer space-y-2 text-left bg-transparent border-0"
             on:click={() => {
               queueStore.setQueue(sampleArtworks, i);
               playerStore.playTrack(item);
             }}
-            role="button"
-            tabindex="0"
-            on:keydown={(e) => e.key === "Enter"}
           >
             <div
-              class="relative w-full aspect-square rounded-xl overflow-hidden bg-zinc-900 shadow-md"
+              class="relative w-full aspect-square rounded-md overflow-hidden bg-surface-highlight"
             >
               <img
                 src={item.thumbnailUrl}
                 alt={item.title}
-                class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                class="w-full h-full object-cover"
                 loading="lazy"
               />
               <div
                 class="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
               >
                 <div
-                  class="w-9 h-9 rounded-full bg-crimson-500 text-white flex items-center justify-center shadow-lg shadow-crimson-500/40 transform group-hover:scale-105 transition-transform"
+                  class="w-9 h-9 rounded-full bg-crimson-500 text-white flex items-center justify-center shadow-lg"
                 >
                   <svg class="w-4 h-4 fill-current ml-0.5" viewBox="0 0 24 24"
                     ><polygon points="5 3 19 12 5 21 5 3" /></svg
@@ -190,15 +182,15 @@
 
             <div class="space-y-0.5">
               <p
-                class="text-xs font-bold text-white truncate group-hover:text-crimson-400 transition-colors"
+                class="text-[13px] font-semibold text-zinc-100 truncate"
               >
                 {item.title}
               </p>
-              <p class="text-[10px] text-zinc-400 truncate">
+              <p class="text-xs text-zinc-400 truncate">
                 {item.uploaderName || "Artis Musik"}
               </p>
             </div>
-          </div>
+          </button>
         {/each}
       </div>
     </div>
@@ -206,29 +198,25 @@
 
   {#if isLoading}
     <div
-      class="py-16 text-center text-zinc-500 flex flex-col items-center justify-center gap-3"
+      class="py-16 text-center text-muted flex flex-col items-center justify-center gap-3"
     >
       <div
         class="w-6 h-6 border-2 border-white/15 border-t-crimson-500 rounded-full animate-spin"
       ></div>
-      <p class="text-xs font-medium">Meracik musik spesial untukmu...</p>
+      <p class="text-xs font-medium">Memuat musik untukmu...</p>
     </div>
   {:else}
     <!-- Section 1: Sering Kamu Putar -->
     {#if topPlayed.length > 0}
       <div>
         <div class="flex items-center justify-between mb-4">
-          <div class="flex items-center gap-2.5">
-            <div
-              class="w-2.5 h-2.5 rounded-full bg-crimson-500 shadow-[0_0_8px_#E61E38]"
-            ></div>
-            <h2 class="text-lg font-bold text-white tracking-tight">
-              Sering Kamu Putar
-            </h2>
-          </div>
+          <h2 class="text-base sm:text-lg font-bold text-white tracking-tight">
+            Sering Kamu Putar
+          </h2>
           <div class="flex items-center gap-2 shrink-0">
             <button
-              class="h-9 px-4 rounded-full bg-crimson-600 hover:bg-crimson-500 border border-transparent text-white font-semibold text-xs transition cursor-pointer flex items-center gap-1.5 shadow-sm shadow-crimson-600/30 whitespace-nowrap shrink-0"
+              type="button"
+              class="h-9 px-4 rounded-full bg-crimson-600 hover:bg-crimson-500 text-white font-semibold text-xs transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
               on:click={() => handlePlaySection(topPlayed, false)}
             >
               <svg class="w-3.5 h-3.5 fill-current shrink-0" viewBox="0 0 24 24"
@@ -237,7 +225,8 @@
               <span class="whitespace-nowrap">Putar Semua</span>
             </button>
             <button
-              class="h-9 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-zinc-300 hover:text-white font-semibold text-xs transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              type="button"
+              class="h-9 px-4 rounded-full bg-surface-elevated hover:bg-surface-highlight text-zinc-200 hover:text-white font-semibold text-xs transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
               on:click={() => handlePlaySection(topPlayed, true)}
             >
               <svg
@@ -254,14 +243,15 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-3">
           {#each topPlayed as track (track.id)}
             {@const isCurrent = $playerStore.currentTrack?.id === track.id}
             {@const isPlaying = isCurrent && $playerStore.isPlaying}
-            <div
-              class="group relative flex items-center gap-3 p-2.5 rounded-2xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.06] hover:border-crimson-500/30 transition-all cursor-pointer shadow-sm overflow-hidden {isCurrent
-                ? 'bg-crimson-500/10 border-crimson-500/30'
-                : ''}"
+            <button
+              type="button"
+              class="group relative flex items-center gap-3 p-1.5 pr-2.5 rounded-md transition-colors cursor-pointer overflow-hidden text-left border-0 {isCurrent
+                ? 'bg-surface-highlight'
+                : 'bg-surface-elevated hover:bg-surface-highlight'}"
               on:click={() => {
                 queueStore.setQueue(
                   topPlayed,
@@ -269,23 +259,22 @@
                 );
                 playerStore.playTrack(track);
               }}
-              role="button"
-              tabindex="0"
-              on:keydown={(e) => e.key === "Enter"}
             >
               <div
-                class="relative w-12 h-12 shrink-0 rounded-xl overflow-hidden bg-black/40 shadow-xs"
+                class="relative w-12 h-12 shrink-0 rounded-md overflow-hidden bg-surface-highlight"
               >
                 {#if track.thumbnailUrl}
                   <img
                     src={track.thumbnailUrl}
                     alt={track.title}
-                    class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    width="48"
+                    height="48"
+                    class="w-full h-full object-cover"
                     loading="lazy"
                   />
                 {:else}
                   <div
-                    class="w-full h-full flex items-center justify-center bg-zinc-800 text-zinc-500"
+                    class="w-full h-full flex items-center justify-center text-muted"
                   >
                     <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"
                       ><path
@@ -296,10 +285,10 @@
                 {/if}
 
                 <div
-                  class="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                  class="absolute inset-0 bg-black/45 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                 >
                   <div
-                    class="w-6 h-6 rounded-full bg-crimson-500 text-white flex items-center justify-center shadow-md"
+                    class="w-6 h-6 rounded-full bg-crimson-500 text-white flex items-center justify-center"
                   >
                     {#if isPlaying}
                       <svg class="w-3 h-3 fill-current" viewBox="0 0 24 24"
@@ -323,17 +312,17 @@
 
               <div class="min-w-0 flex-1">
                 <p
-                  class="text-xs font-bold truncate {isCurrent
+                  class="text-xs sm:text-[13px] font-semibold truncate {isCurrent
                     ? 'text-crimson-400'
-                    : 'text-zinc-200 group-hover:text-white'}"
+                    : 'text-zinc-100'}"
                 >
                   {track.title}
                 </p>
-                <p class="text-[11px] text-zinc-400 truncate mt-0.5">
+                <p class="text-xs text-zinc-400 truncate mt-0.5">
                   {track.uploaderName}
                 </p>
               </div>
-            </div>
+            </button>
           {/each}
         </div>
       </div>

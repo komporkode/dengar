@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -114,10 +115,11 @@ func ParseSpotifyEmbedHTML(r io.Reader) (string, string, []SearchResultItem, err
 			for i, t := range nextData.Props.PageProps.State.Data.Entity.TrackList {
 				durSec := t.Duration / 1000
 				tracks = append(tracks, SearchResultItem{
-					ID:           fmt.Sprintf("sp_%d", i),
-					Title:        t.Title,
-					UploaderName: t.Subtitle,
-					Duration:     durSec,
+					ID:                fmt.Sprintf("sp_%d", i),
+					Title:             t.Title,
+					UploaderName:      t.Subtitle,
+					Duration:          durSec,
+					DurationFormatted: FormatDuration(durSec),
 				})
 			}
 		}
@@ -126,15 +128,79 @@ func ParseSpotifyEmbedHTML(r io.Reader) (string, string, []SearchResultItem, err
 	return name, description, tracks, nil
 }
 
+// PlaylistSearchFn resolves a track query into playable YouTube SearchResponse items.
+type PlaylistSearchFn func(query, filterType string) (*SearchResponse, error)
+
 // PlaylistImportService resolves external playlists from YouTube and Spotify.
 type PlaylistImportService struct {
-	client *http.Client
+	client   *http.Client
+	pool     *InstancePool
+	searchFn PlaylistSearchFn
 }
 
 func NewPlaylistImportService() *PlaylistImportService {
-	return &PlaylistImportService{
-		client: &http.Client{Timeout: 10 * time.Second},
+	return NewPlaylistImportServiceWithDeps(NewInstancePool(nil, nil), nil)
+}
+
+func NewPlaylistImportServiceWithDeps(pool *InstancePool, searchFn PlaylistSearchFn) *PlaylistImportService {
+	if pool == nil {
+		pool = NewInstancePool(nil, nil)
 	}
+	return &PlaylistImportService{
+		client:   &http.Client{Timeout: 10 * time.Second},
+		pool:     pool,
+		searchFn: searchFn,
+	}
+}
+
+// ResolveSpotifyTracks resolves synthetic sp_* tracks into playable YouTube video IDs using searchFn.
+func (s *PlaylistImportService) ResolveSpotifyTracks(tracks []SearchResultItem) []SearchResultItem {
+	if s.searchFn == nil || len(tracks) == 0 {
+		return tracks
+	}
+
+	resolved := make([]SearchResultItem, len(tracks))
+	copy(resolved, tracks)
+
+	const maxConcurrent = 4
+	sem := make(chan struct{}, maxConcurrent)
+	var wg sync.WaitGroup
+
+	for i, tr := range tracks {
+		if !strings.HasPrefix(tr.ID, "sp_") {
+			continue
+		}
+		wg.Add(1)
+		go func(idx int, item SearchResultItem) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+
+			q := strings.TrimSpace(item.Title + " " + item.UploaderName)
+			if q == "" {
+				return
+			}
+			resp, err := s.searchFn(q, "music_songs")
+			if err == nil && resp != nil && len(resp.Items) > 0 {
+				match := resp.Items[0]
+				if match.ID != "" {
+					resolved[idx] = match
+				}
+			}
+		}(i, tr)
+	}
+	wg.Wait()
+
+	var playable []SearchResultItem
+	for _, tr := range resolved {
+		if !strings.HasPrefix(tr.ID, "sp_") && tr.ID != "" {
+			playable = append(playable, tr)
+		}
+	}
+	if len(playable) == 0 {
+		return resolved
+	}
+	return playable
 }
 
 func (s *PlaylistImportService) Import(rawURL string) (*ImportedPlaylistResult, error) {
@@ -163,6 +229,7 @@ func (s *PlaylistImportService) Import(rawURL string) (*ImportedPlaylistResult, 
 		if len(tracks) == 0 {
 			return nil, fmt.Errorf("tidak dapat menemukan daftar lagu pada playlist Spotify ini")
 		}
+		tracks = s.ResolveSpotifyTracks(tracks)
 		return &ImportedPlaylistResult{
 			Name:        name,
 			Description: desc,
@@ -179,55 +246,126 @@ func (s *PlaylistImportService) Import(rawURL string) (*ImportedPlaylistResult, 
 }
 
 func (s *PlaylistImportService) fetchYouTubePlaylist(playlistID string) (*ImportedPlaylistResult, error) {
-	instances := []string{"https://pipedapi.kavin.rocks", "https://api.piped.privacydev.net", "https://pipedapi.adminforge.de"}
-	for _, inst := range instances {
-		apiURL := fmt.Sprintf("%s/playlists/%s", inst, playlistID)
-		req, err := http.NewRequest("GET", apiURL, nil)
-		if err != nil {
-			continue
-		}
-		req.Header.Set("User-Agent", "Mozilla/5.0")
-		resp, err := s.client.Do(req)
-		if err != nil || resp.StatusCode != http.StatusOK {
-			if resp != nil {
+	// 1. Try live Invidious instances first (most reliable for full playlists)
+	if s.pool != nil {
+		for _, inst := range s.pool.GetInvidiousInstances() {
+			apiURL := fmt.Sprintf("%s/api/v1/playlists/%s", strings.TrimRight(inst, "/"), url.PathEscape(playlistID))
+			req, err := http.NewRequest("GET", apiURL, nil)
+			if err != nil {
+				continue
+			}
+			req.Header.Set("User-Agent", "Mozilla/5.0")
+			resp, err := s.client.Do(req)
+			if err != nil || resp.StatusCode != http.StatusOK {
+				if resp != nil {
+					resp.Body.Close()
+				}
+				continue
+			}
+
+			var data struct {
+				Title       string `json:"title"`
+				Description string `json:"description"`
+				Videos      []struct {
+					VideoID         string `json:"videoId"`
+					Title           string `json:"title"`
+					Author          string `json:"author"`
+					LengthSeconds   int64  `json:"lengthSeconds"`
+					VideoThumbnails []struct {
+						URL string `json:"url"`
+					} `json:"videoThumbnails"`
+				} `json:"videos"`
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&data); err == nil && len(data.Videos) > 0 {
+				resp.Body.Close()
+				tracks := make([]SearchResultItem, 0, len(data.Videos))
+				for _, v := range data.Videos {
+					if v.VideoID == "" {
+						continue
+					}
+					thumb := ""
+					if len(v.VideoThumbnails) > 0 {
+						thumb = v.VideoThumbnails[0].URL
+					}
+					tracks = append(tracks, SearchResultItem{
+						ID:                v.VideoID,
+						Title:             v.Title,
+						UploaderName:      v.Author,
+						Duration:          v.LengthSeconds,
+						DurationFormatted: FormatDuration(v.LengthSeconds),
+						ThumbnailURL:      thumb,
+					})
+				}
+				if len(tracks) > 0 {
+					return &ImportedPlaylistResult{
+						Name:        data.Title,
+						Description: data.Description,
+						Source:      "youtube",
+						Tracks:      tracks,
+					}, nil
+				}
+			} else {
 				resp.Body.Close()
 			}
-			continue
 		}
 
-		var data struct {
-			Name           string `json:"name"`
-			Description    string `json:"description"`
-			RelatedStreams []struct {
-				URL          string `json:"url"`
-				Title        string `json:"title"`
-				UploaderName string `json:"uploaderName"`
-				Duration     int64  `json:"duration"`
-				Thumbnail    string `json:"thumbnail"`
-			} `json:"relatedStreams"`
-		}
-
-		if err := json.NewDecoder(resp.Body).Decode(&data); err == nil && len(data.RelatedStreams) > 0 {
-			resp.Body.Close()
-			var tracks []SearchResultItem
-			for _, item := range data.RelatedStreams {
-				videoID := extractVideoID(item.URL)
-				tracks = append(tracks, SearchResultItem{
-					ID:           videoID,
-					Title:        item.Title,
-					UploaderName: item.UploaderName,
-					Duration:     item.Duration,
-					ThumbnailURL: item.Thumbnail,
-				})
+		// 2. Fallback to live Piped instances from InstancePool
+		for _, inst := range s.pool.GetPipedInstances() {
+			apiURL := fmt.Sprintf("%s/playlists/%s", strings.TrimRight(inst, "/"), url.PathEscape(playlistID))
+			req, err := http.NewRequest("GET", apiURL, nil)
+			if err != nil {
+				continue
 			}
-			return &ImportedPlaylistResult{
-				Name:        data.Name,
-				Description: data.Description,
-				Source:      "youtube",
-				Tracks:      tracks,
-			}, nil
+			req.Header.Set("User-Agent", "Mozilla/5.0")
+			resp, err := s.client.Do(req)
+			if err != nil || resp.StatusCode != http.StatusOK {
+				if resp != nil {
+					resp.Body.Close()
+				}
+				continue
+			}
+
+			var data struct {
+				Name           string `json:"name"`
+				Description    string `json:"description"`
+				RelatedStreams []struct {
+					URL          string `json:"url"`
+					Title        string `json:"title"`
+					UploaderName string `json:"uploaderName"`
+					Duration     int64  `json:"duration"`
+					Thumbnail    string `json:"thumbnail"`
+				} `json:"relatedStreams"`
+			}
+
+			if err := json.NewDecoder(resp.Body).Decode(&data); err == nil && len(data.RelatedStreams) > 0 {
+				resp.Body.Close()
+				tracks := make([]SearchResultItem, 0, len(data.RelatedStreams))
+				for _, item := range data.RelatedStreams {
+					videoID := extractVideoID(item.URL)
+					if videoID == "" {
+						continue
+					}
+					tracks = append(tracks, SearchResultItem{
+						ID:                videoID,
+						Title:             item.Title,
+						UploaderName:      item.UploaderName,
+						Duration:          item.Duration,
+						DurationFormatted: FormatDuration(item.Duration),
+						ThumbnailURL:      item.Thumbnail,
+					})
+				}
+				if len(tracks) > 0 {
+					return &ImportedPlaylistResult{
+						Name:        data.Name,
+						Description: data.Description,
+						Source:      "youtube",
+						Tracks:      tracks,
+					}, nil
+				}
+			} else {
+				resp.Body.Close()
+			}
 		}
-		resp.Body.Close()
 	}
 
 	return nil, fmt.Errorf("gagal mengunduh daftar lagu playlist YouTube dari server publik")

@@ -46,8 +46,9 @@ func (c *StreamCache) Set(videoID string, result *StreamResult) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	// If entry doesn't exist and we're at max capacity, evict oldest
-	if _, exists := c.entries[videoID]; !exists && len(c.order) >= c.maxEntries {
+	if _, exists := c.entries[videoID]; exists {
+		c.order = removeKeyFromOrder(c.order, videoID)
+	} else if len(c.order) >= c.maxEntries && len(c.order) > 0 {
 		oldest := c.order[0]
 		c.order = c.order[1:]
 		delete(c.entries, oldest)
@@ -112,7 +113,9 @@ func (c *SearchCache) Set(key string, response *SearchResponse) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if _, exists := c.entries[key]; !exists && len(c.order) >= c.maxEntries {
+	if _, exists := c.entries[key]; exists {
+		c.order = removeKeyFromOrder(c.order, key)
+	} else if len(c.order) >= c.maxEntries && len(c.order) > 0 {
 		oldest := c.order[0]
 		c.order = c.order[1:]
 		delete(c.entries, oldest)
@@ -123,6 +126,15 @@ func (c *SearchCache) Set(key string, response *SearchResponse) {
 		expiresAt: time.Now().Add(c.ttl),
 	}
 	c.order = append(c.order, key)
+}
+
+func removeKeyFromOrder(order []string, target string) []string {
+	for i, k := range order {
+		if k == target {
+			return append(order[:i], order[i+1:]...)
+		}
+	}
+	return order
 }
 
 // Clear empties the search cache.

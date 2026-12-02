@@ -7,6 +7,22 @@ dan proyek ini mematuhi [Semantic Versioning (SemVer)](https://semver.org/spec/v
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-02
+
+### Added
+- **Layar Now Playing Immersive & Adaptif:** Visualizer spektrum audio 60fps real-time, warna ambient dinamis dari sampul lagu, serta deteksi rasio artwork otomatis (`landscape`, `square`, `portrait`) yang memangkas *pillarbox* dan *letterbox* bawaan thumbnail YouTube.
+- **Command Palette (`Ctrl+K`):** Pencarian instan untuk lagu, navigasi tab, playlist kustom, dan aksi kendali pemutar dari keyboard.
+- **Halaman Artis Khusus:** Tampilan profil artis dengan potret bundar, rilisan populer, dan daftar diskografi lengkap.
+- **Peningkatan Mesin Audio Pro:** Dukungan *Crossfade* antar lagu, *Gapless pre-buffering*, serta *Loudness Normalization* untuk kenyamanan dengar jangka panjang.
+- **Playlist Pro & 3D Fanned Album Deck:** Urutkan lagu di playlist lewat drag-and-drop, filter & sortir cepat, seleksi massal multi-item, serta header sampul **3D Fanned Album Deck** interaktif pada halaman Playlist, Lagu Favorit, dan Riwayat Putar.
+- **Panduan Arah Desain (`DESIGN.md`):** Dokumentasi sistem token matte dan hirarki visual aplikasi.
+
+### Changed
+- **Redesign Studio Obsidian Editorial:** Penyatuan palet ke 4 token surface matte solid (`#0E0F12`, `#14161B`, `#1C1F26`, `#252932`), peningkatan kontras teks sekunder ke standar WCAG AA (`#9094A0`), font Windows native *offline-safe* (`Segoe UI Variable`) dengan angka `tabular-nums`, Player Bar *docked* selebar penuh, Hero Banner *dissolve* sisi kanan ramah gambar landscape, pemangkasan glassmorphism/glow berlebih, serta migrasi seluruh elemen interaktif `<div role="button">` ke `<button>` native.
+
+### Fixed
+- **Stabilitas Fetch Data & Animasi Pemutar:** Perbaikan alur pengambilan stream/katalog, penyegaran animasi UI yang macet, serta pencegahan *clipping* dan masalah *stacking context* pada menu konteks lagu (`TrackItem`) dengan portal ke `document.body` (`z-[90]`) dan pembalikan posisi otomatis di atas Player Bar.
+
 ## [1.4.1] - 2026-11-08
 
 ### Fixed

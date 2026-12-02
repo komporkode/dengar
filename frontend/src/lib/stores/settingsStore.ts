@@ -28,6 +28,29 @@ export const isSettingsOpen = writable<boolean>(false)
 export const isWhatsNewOpen = writable<boolean>(false)
 export const isMiniPlayer = writable<boolean>(false)
 export const isTransitioning = writable<boolean>(false)
+export const isNowPlayingOpen = writable<boolean>(false)
+export const isEqualizerOpen = writable<boolean>(false)
+export const isCommandPaletteOpen = writable<boolean>(false)
+
+export function openNowPlaying() {
+  isNowPlayingOpen.set(true)
+}
+
+export function closeNowPlaying() {
+  isNowPlayingOpen.set(false)
+}
+
+export function toggleNowPlaying() {
+  isNowPlayingOpen.update(v => !v)
+}
+
+export function toggleEqualizer() {
+  isEqualizerOpen.update(v => !v)
+}
+
+export function toggleCommandPalette() {
+  isCommandPaletteOpen.update(v => !v)
+}
 export interface ToastData {
   message: string
   undoAction?: (() => void) | null

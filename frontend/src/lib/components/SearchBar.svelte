@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { createEventDispatcher, onMount } from "svelte";
+  import { createEventDispatcher, onDestroy, onMount } from "svelte";
   import type { SearchFilter } from "../types";
+  import { GetSearchSuggestions } from "../../../wailsjs/go/main/App";
   import { queueStore } from "../stores/queueStore";
+  import { toggleCommandPalette } from "../stores/settingsStore";
   import { t } from "../stores/i18nStore";
 
   export let query = "";
@@ -16,10 +18,18 @@
 
   const RECENT_KEY = "dengar_recent_searches";
   let recentSearches: string[] = [];
+  let liveSuggestions: string[] = [];
+  let highlightIndex = -1;
   let isFocused = false;
+  let suggestTimer: any = null;
+  let suggestReqId = 0;
 
   onMount(() => {
     loadRecentSearches();
+  });
+
+  onDestroy(() => {
+    clearTimeout(suggestTimer);
   });
 
   function loadRecentSearches() {
@@ -63,19 +73,37 @@
   function selectRecent(term: string) {
     query = term;
     isFocused = false;
+    highlightIndex = -1;
     triggerSearch();
   }
 
+  $: activeDropdownItems =
+    query.trim().length >= 2 ? liveSuggestions : recentSearches;
+
   function handleKeydown(e: KeyboardEvent) {
-    if (e.key === "Enter") {
+    if (e.key === "ArrowDown" && isFocused && activeDropdownItems.length > 0) {
+      e.preventDefault();
+      highlightIndex = (highlightIndex + 1) % activeDropdownItems.length;
+    } else if (e.key === "ArrowUp" && isFocused && activeDropdownItems.length > 0) {
+      e.preventDefault();
+      highlightIndex =
+        (highlightIndex - 1 + activeDropdownItems.length) %
+        activeDropdownItems.length;
+    } else if (e.key === "Enter") {
+      if (isFocused && highlightIndex >= 0 && activeDropdownItems[highlightIndex]) {
+        query = activeDropdownItems[highlightIndex];
+      }
       triggerSearch();
     } else if (e.key === "Escape") {
       isFocused = false;
+      highlightIndex = -1;
     }
   }
 
   function clearQuery() {
     query = "";
+    liveSuggestions = [];
+    highlightIndex = -1;
     isFocused = false;
     dispatch("search", { query: "", filter: "music_songs" });
   }
@@ -83,9 +111,31 @@
   function handleInput(e: Event) {
     const val = (e.target as HTMLInputElement).value;
     query = val;
-    if (!val.trim()) {
+    highlightIndex = -1;
+    const trimmed = val.trim();
+    clearTimeout(suggestTimer);
+    if (!trimmed) {
+      liveSuggestions = [];
       dispatch("search", { query: "", filter: "music_songs" });
+      return;
     }
+    if (trimmed.length < 2) {
+      liveSuggestions = [];
+      return;
+    }
+    const reqId = ++suggestReqId;
+    suggestTimer = setTimeout(async () => {
+      try {
+        const res = await GetSearchSuggestions(trimmed);
+        if (reqId === suggestReqId) {
+          liveSuggestions = res || [];
+        }
+      } catch {
+        if (reqId === suggestReqId) {
+          liveSuggestions = [];
+        }
+      }
+    }, 140);
   }
 
   function triggerSearch() {
@@ -94,12 +144,13 @@
       saveRecentSearch(q);
     }
     isFocused = false;
+    highlightIndex = -1;
     dispatch("search", { query: q, filter: "music_songs" });
   }
 </script>
 
 <section
-  class="sticky top-0 z-30 px-4 sm:px-8 py-3.5 bg-[#0E1017]/85 backdrop-blur-xl border-b border-white/[0.04] select-none"
+  class="sticky top-0 z-30 px-4 sm:px-8 py-3.5 bg-obsidian border-b border-white/[0.06] select-none"
 >
   <!-- Search Input Bar & Top Right Actions -->
   <div class="flex items-center justify-between gap-2.5 sm:gap-4">
@@ -125,7 +176,7 @@
       </button>
 
       <input
-        class="w-full pl-10 pr-24 py-2.5 bg-white/[0.06] hover:bg-white/[0.08] focus:bg-white/[0.1] border border-white/10 focus:border-crimson-500 rounded-2xl text-sm font-medium text-white placeholder-zinc-400 outline-none transition duration-150 backdrop-blur-md shadow-inner"
+        class="w-full pl-10 pr-24 py-2.5 bg-surface-elevated hover:bg-surface-highlight focus:bg-surface-elevated border border-white/[0.08] focus:border-zinc-400 rounded-lg text-sm font-medium text-white placeholder-zinc-400 outline-none transition-colors duration-150"
         placeholder={$t("search_placeholder")}
         type="text"
         bind:value={query}
@@ -149,6 +200,7 @@
           ></div>
         {:else if query.length > 0}
           <button
+            type="button"
             class="p-1 text-zinc-400 hover:text-white transition cursor-pointer"
             on:click={clearQuery}
             title="Hapus teks"
@@ -166,100 +218,132 @@
           </button>
         {/if}
         <kbd
-          class="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono font-medium text-zinc-400 bg-white/[0.08] border border-white/10 rounded-md"
+          class="hidden sm:inline-block px-1.5 py-0.5 text-xs font-medium text-muted bg-surface-highlight rounded"
           >Enter</kbd
         >
       </div>
 
-      <!-- Recent Searches Dropdown Panel -->
-      {#if isFocused && recentSearches.length > 0}
+      <!-- Autocomplete / Recent Searches Dropdown Panel -->
+      {#if isFocused && (query.trim().length >= 2 ? liveSuggestions.length > 0 : recentSearches.length > 0)}
         <div
-          class="absolute left-0 right-0 top-full mt-2 bg-[#12141D]/95 border border-white/10 rounded-2xl p-2 shadow-2xl backdrop-blur-2xl z-50 animate-in fade-in slide-in-from-top-1 duration-150"
+          class="absolute left-0 right-0 top-full mt-2 bg-surface-elevated border border-white/[0.1] rounded-xl p-2 shadow-2xl z-50 animate-slide-down"
         >
-          <div
-            class="flex items-center justify-between px-3 py-1.5 text-[11px] font-semibold text-zinc-400 border-b border-white/[0.06] mb-1"
-          >
-            <span class="flex items-center gap-1.5">
-              <svg
-                class="w-3.5 h-3.5 text-zinc-400"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                viewBox="0 0 24 24"
-              >
-                <circle cx="12" cy="12" r="10"></circle>
-                <polyline points="12 6 12 12 16 14"></polyline>
-              </svg>
-              {$t("recent_searches")}
-            </span>
-            <button
-              type="button"
-              class="text-zinc-500 hover:text-crimson-400 text-[10px] transition cursor-pointer"
-              on:mousedown|preventDefault={clearAllRecentSearches}
-            >
-              {$t("clear_all")}
-            </button>
-          </div>
-          <div class="max-h-60 overflow-y-auto divide-y divide-white/[0.02]">
-            {#each recentSearches as term}
-              <div
-                class="flex items-center justify-between px-3 py-2 hover:bg-white/[0.06] rounded-xl cursor-pointer transition group"
-                on:mousedown|preventDefault={() => selectRecent(term)}
-                role="button"
-                tabindex="0"
-                on:keydown={(e) => e.key === "Enter" && selectRecent(term)}
-              >
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <svg
-                    class="w-3.5 h-3.5 text-zinc-500 group-hover:text-zinc-300 shrink-0"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    viewBox="0 0 24 24"
-                  >
+          {#if query.trim().length >= 2}
+            <div class="px-3 py-1.5 text-xs font-medium text-muted border-b border-white/[0.06] mb-1">
+              Saran Pencarian Instan
+            </div>
+            <div class="max-h-60 overflow-y-auto divide-y divide-white/[0.04]">
+              {#each liveSuggestions as sug, idx}
+                <button
+                  type="button"
+                  class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg cursor-pointer transition-colors group text-left border-0 {idx === highlightIndex ? 'bg-surface-highlight text-white' : 'hover:bg-surface-highlight bg-transparent'}"
+                  on:mousedown|preventDefault={() => selectRecent(sug)}
+                >
+                  <svg class="w-3.5 h-3.5 text-crimson-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <circle cx="11" cy="11" r="8"></circle>
                     <line x1="21" x2="16.65" y1="21" y2="16.65"></line>
                   </svg>
-                  <span
-                    class="text-xs text-zinc-200 group-hover:text-white truncate"
-                    >{term}</span
-                  >
-                </div>
-                <button
-                  type="button"
-                  class="p-1 text-zinc-500 hover:text-white transition opacity-0 group-hover:opacity-100 cursor-pointer"
-                  on:mousedown|preventDefault={(e) =>
-                    removeRecentSearch(term, e)}
-                  title="Hapus riwayat ini"
-                  aria-label="Hapus riwayat ini"
-                >
-                  <svg
-                    class="w-3 h-3"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    viewBox="0 0 24 24"
-                  >
-                    <line x1="18" y1="6" x2="6" y2="18"></line>
-                    <line x1="6" y1="6" x2="18" y2="18"></line>
-                  </svg>
+                  <span class="text-xs text-zinc-200 group-hover:text-white truncate">{sug}</span>
                 </button>
-              </div>
-            {/each}
-          </div>
+              {/each}
+            </div>
+          {:else}
+            <div
+              class="flex items-center justify-between px-3 py-1.5 text-xs font-medium text-muted border-b border-white/[0.06] mb-1"
+            >
+              <span class="flex items-center gap-1.5">
+                <svg
+                  class="w-3.5 h-3.5 text-zinc-400"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                >
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <polyline points="12 6 12 12 16 14"></polyline>
+                </svg>
+                {$t("recent_searches")}
+              </span>
+              <button
+                type="button"
+                class="text-muted hover:text-crimson-400 text-xs transition cursor-pointer"
+                on:mousedown|preventDefault={clearAllRecentSearches}
+              >
+                {$t("clear_all")}
+              </button>
+            </div>
+            <div class="max-h-60 overflow-y-auto divide-y divide-white/[0.04]">
+              {#each recentSearches as term, idx}
+                <div
+                  class="relative flex items-center justify-between px-3 py-2 rounded-lg transition-colors group {idx === highlightIndex ? 'bg-surface-highlight text-white' : 'hover:bg-surface-highlight'}"
+                >
+                  <button
+                    type="button"
+                    class="absolute inset-0 z-0 rounded-lg cursor-pointer bg-transparent border-0"
+                    on:mousedown|preventDefault={() => selectRecent(term)}
+                    aria-label="Cari ulang {term}"
+                  ></button>
+                  <div class="flex items-center gap-2.5 min-w-0 relative z-10 pointer-events-none">
+                    <svg
+                      class="w-3.5 h-3.5 text-muted group-hover:text-zinc-300 shrink-0"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      viewBox="0 0 24 24"
+                    >
+                      <circle cx="11" cy="11" r="8"></circle>
+                      <line x1="21" x2="16.65" y1="21" y2="16.65"></line>
+                    </svg>
+                    <span
+                      class="text-xs text-zinc-200 group-hover:text-white truncate"
+                      >{term}</span
+                    >
+                  </div>
+                  <button
+                    type="button"
+                    class="relative z-10 p-1 text-muted hover:text-white transition opacity-0 group-hover:opacity-100 cursor-pointer"
+                    on:mousedown|preventDefault|stopPropagation={(e) =>
+                      removeRecentSearch(term, e)}
+                    title="Hapus riwayat ini"
+                    aria-label="Hapus riwayat ini"
+                  >
+                    <svg
+                      class="w-3 h-3"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      viewBox="0 0 24 24"
+                    >
+                      <line x1="18" y1="6" x2="6" y2="18"></line>
+                      <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                  </button>
+                </div>
+              {/each}
+            </div>
+          {/if}
         </div>
       {/if}
     </div>
 
-    <!-- Top Right Action Controls: Unified Sleek Segmented Capsule Dock -->
-    <div
-      class="flex items-center bg-white/[0.04] p-1 rounded-2xl border border-white/[0.08] backdrop-blur-md shadow-xs shrink-0"
-    >
-      <!-- Queue Button with Badge -->
+    <!-- Top Right Action Controls -->
+    <div class="flex items-center gap-2 shrink-0">
       <button
-        class="flex items-center gap-2 px-3 py-1.5 rounded-xl transition-all cursor-pointer {$queueStore.isDrawerOpen
-          ? 'bg-white/[0.14] text-white shadow-xs'
-          : 'text-zinc-300 hover:text-white hover:bg-white/[0.06]'}"
+        type="button"
+        class="hidden sm:flex items-center gap-2 px-3 py-2 rounded-lg bg-surface-elevated hover:bg-surface-highlight text-xs text-zinc-300 hover:text-white transition-colors cursor-pointer"
+        on:click={toggleCommandPalette}
+        title="Buka Command Palette (Ctrl+K)"
+        aria-label="Buka Command Palette"
+      >
+        <span class="text-xs font-medium">Aksi Cepat</span>
+        <kbd class="px-1.5 py-0.5 text-xs bg-surface-highlight rounded text-zinc-300">Ctrl+K</kbd>
+      </button>
+
+      <button
+        type="button"
+        class="flex items-center gap-2 px-3 py-2 rounded-lg transition-colors cursor-pointer {$queueStore.isDrawerOpen
+          ? 'bg-surface-highlight text-white'
+          : 'bg-surface-elevated text-zinc-300 hover:text-white hover:bg-surface-highlight'}"
         on:click={() => queueStore.toggleDrawer()}
         title={$t("nav_queue")}
         aria-label={$t("nav_queue")}
@@ -285,7 +369,7 @@
         >
         {#if queueCount > 0}
           <span
-            class="px-1.5 py-0.2 rounded-full bg-crimson-500 text-[10px] font-bold text-white font-mono shadow-xs"
+            class="px-1.5 py-0.5 rounded-full bg-crimson-600 text-xs font-semibold text-white tabular-nums leading-none"
           >
             {queueCount}
           </span>
